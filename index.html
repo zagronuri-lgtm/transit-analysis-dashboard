@@ -1,1745 +1,1419 @@
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>ניתוח זמני תקן — מק״ט אמיתי + טווח תאריכים</title>
-
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;700;800;900&display=swap');
-    body { font-family:'Heebo',sans-serif; background:#0b1220; color:#e5e7eb; }
-    .card{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.10); border-radius:18px; box-shadow:0 10px 30px rgba(0,0,0,.25);}
-    .glass{ backdrop-filter: blur(10px); }
-    .drop-zone{ border:2px dashed rgba(148,163,184,.6); background:rgba(255,255,255,.04); border-radius:18px; padding:28px; text-align:center; cursor:pointer; transition:.2s;}
-    .drop-zone.dragover{ border-color:#60a5fa; background:rgba(96,165,250,.12); transform: translateY(-1px);}
-    .input, select, textarea{
-      background:rgba(255,255,255,.06);
-      border:1px solid rgba(255,255,255,.14);
-      color:#e5e7eb;
-      border-radius:14px;
-      padding:10px 12px;
-      outline:none;
-    }
-    .input:focus, select:focus, textarea:focus { border-color: rgba(96,165,250,.75); box-shadow:0 0 0 3px rgba(59,130,246,.20); }
-    option{ background:#0b1220; color:#e5e7eb;}
-    th{ position:sticky; top:0; z-index:5;}
-    .badge{ display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); }
-    .btn{ border-radius:14px; padding:10px 14px; font-weight:900; font-size:13px; display:inline-flex; align-items:center; gap:8px; }
-    .btn-primary{ background:#2563eb; color:white; }
-    .btn-primary:hover{ background:#1d4ed8; }
-    .btn-ghost{ background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); }
-    .btn-ghost:hover{ background:rgba(255,255,255,.10); }
-    .btn-danger{ background:#dc2626; color:white; }
-    .btn-danger:hover{ background:#b91c1c; }
-    .btn-success{ background:#16a34a; color:white; }
-    .btn-success:hover{ background:#15803d; }
-    .kpi{ padding:16px; border-radius:18px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.10); }
-    .kpi .label{ color:rgba(226,232,240,.75); font-size:12px; font-weight:800; }
-    .kpi .value{ font-size:30px; font-weight:950; line-height:1.1; letter-spacing:-.02em; }
-    .soft{ color:rgba(226,232,240,.75); }
-    .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono","Courier New", monospace; }
-    ::-webkit-scrollbar{ height:10px; width:10px;}
-    ::-webkit-scrollbar-thumb{ background:rgba(148,163,184,.35); border-radius:999px;}
-    ::-webkit-scrollbar-track{ background:rgba(255,255,255,.04);}
-  </style>
-</head>
-
-<body class="p-4 md:p-8">
-  <div class="max-w-7xl mx-auto space-y-6">
-
-    <!-- Header -->
-    <div class="card glass p-5 md:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-      <div>
-        <div class="flex items-center gap-2 mb-1 flex-wrap">
-          <span class="badge">🚌 Single-file</span>
-          <span class="badge">RTL</span>
-          <span class="badge">מיפוי מק״ט ידני</span>
-          <span class="badge">טווח תאריכים</span>
-        </div>
-        <h1 class="text-2xl md:text-3xl font-black">ניתוח זמני תקן — מק״ט אמיתי + מתאריך עד תאריך</h1>
-        <p class="soft mt-1 text-sm">אם “מק״ט” מזוהה בטעות כמספר קו — בחר את עמודת המק״ט האמיתית במיפוי.</p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <button id="btn-pick" class="btn btn-primary">📁 בחר קבצים (Multi)</button>
-        <button id="btn-help" class="btn">❔ מדריך פשוט</button>
-        <button id="btn-demo" class="btn btn-ghost">🧪 טען דוגמה</button>
-        <button id="btn-reset" class="btn btn-danger">🧹 איפוס</button>
-      </div>
-    </div>
-
-    <!-- Load -->
-    <div class="card glass p-5 md:p-6">
-      <h2 class="text-lg font-black mb-3">1) טעינת נתונים</h2>
-
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-        <div class="md:col-span-2">
-          <div id="drop-zone" class="drop-zone">
-            <input type="file" id="file-input" class="hidden" accept=".csv,text/csv" multiple />
-            <div class="pointer-events-none">
-              <div class="text-4xl mb-2">📥</div>
-              <div class="text-lg font-black">גרור לכאן CSV</div>
-              <div class="soft text-sm mt-1">או לחץ “בחר קבצים” למעלה</div>
-              <div class="soft text-xs mt-2">נדרש: Date + Time/Hour + Duration | מומלץ: Planned + Cluster + Route Number + מק״ט.</div>
-            </div>
-          </div>
-          <div id="loading" class="hidden mt-3 p-3 rounded-xl bg-blue-500/10 border border-blue-400/20 text-blue-200 font-black text-center">
-            ⚙️ מעבד נתונים...
-          </div>
-          <div id="error-msg" class="hidden mt-3 p-3 rounded-xl bg-red-500/10 border border-red-400/20 text-red-200 font-black text-center"></div>
-          <div id="warn-msg" class="hidden mt-3 p-3 rounded-xl bg-amber-500/10 border border-amber-400/20 text-amber-200 font-bold text-center"></div>
-        </div>
-
-        <div class="md:col-span-1 space-y-3">
-          <div class="kpi">
-            <div class="label">קבצים שנקלטו</div>
-            <div id="files-list" class="mt-2 text-xs soft max-h-28 overflow-auto">—</div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div class="kpi">
-              <div class="label">שורות Base</div>
-              <div class="value" id="qa-valid">0</div>
-            </div>
-            <div class="kpi">
-              <div class="label">נפסלו Base</div>
-              <div class="value text-red-200" id="qa-dropped">0</div>
-            </div>
-          </div>
-          <div class="kpi">
-            <div class="label">טווח תאריכים שנקלט</div>
-            <div class="mt-2 text-sm">
-              <span class="mono" id="qa-min-date">—</span> <span class="soft">עד</span> <span class="mono" id="qa-max-date">—</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Main -->
-    <div id="main" class="hidden space-y-6">
-
-      <!-- Mapping -->
-      <div class="card glass p-5 md:p-6">
-        <div class="flex items-center justify-between gap-3 flex-wrap">
-          <h2 class="text-lg font-black">2) מיפוי עמודות (Auto + ידני) — כדי ש“מק״ט” יהיה באמת מק״ט</h2>
-          <div class="flex gap-2 flex-wrap">
-            <button id="btn-auto-map" class="btn btn-ghost">✨ מיפוי אוטומטי</button>
-            <button id="btn-apply-map" class="btn btn-primary">✅ החל מיפוי</button>
-          </div>
-        </div>
-        <p class="soft text-sm mt-2">אם המק״ט בקובץ נקרא אחרת (למשל LineInternalId / PlanningLineId / line_id) — בחר אותו פה.</p>
-
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4">
-          <div>
-            <label class="text-xs soft font-bold">מק״ט קו (מזהה ייחודי)</label>
-            <select id="map-makt" class="w-full mt-1"></select>
-          </div>
-          <div>
-            <label class="text-xs soft font-bold">מספר קו (לתצוגה/פילטר)</label>
-            <select id="map-route" class="w-full mt-1"></select>
-          </div>
-          <div>
-            <label class="text-xs soft font-bold">אשכול/אזור</label>
-            <select id="map-cluster" class="w-full mt-1"></select>
-          </div>
-          <div>
-            <label class="text-xs soft font-bold">כיוון</label>
-            <select id="map-direction" class="w-full mt-1"></select>
-          </div>
-
-          <div>
-            <label class="text-xs soft font-bold">תאריך</label>
-            <select id="map-date" class="w-full mt-1"></select>
-          </div>
-          <div>
-            <label class="text-xs soft font-bold">שעה/זמן יציאה (או שעה)</label>
-            <select id="map-time" class="w-full mt-1"></select>
-          </div>
-          <div>
-            <label class="text-xs soft font-bold">משך בפועל (Duration)</label>
-            <select id="map-duration" class="w-full mt-1"></select>
-          </div>
-          <div>
-            <label class="text-xs soft font-bold">משך מתוכנן (Planned) — אופציונלי</label>
-            <select id="map-planned" class="w-full mt-1"></select>
-          </div>
-        </div>
-
-        <div class="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="kpi">
-            <div class="label">סטטוס מק״ט</div>
-            <div class="mt-2 text-sm font-black" id="makt-health">—</div>
-            <div class="soft text-xs mt-2">אם “מק״ט=מספר קו”, תראה כאן אזהרה.</div>
-          </div>
-          <div class="kpi">
-            <div class="label">PlannedDuration</div>
-            <div class="mt-2 text-sm font-black" id="planned-health">—</div>
-            <div class="soft text-xs mt-2">אם אין Planned — Top10 יעבור למצב CV.</div>
-          </div>
-          <div class="kpi">
-            <div class="label">שורה לדוגמה (אחרי מיפוי)</div>
-            <div class="mt-2 text-xs mono soft" id="sample-row">—</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Filters + policy -->
-      <div class="card glass p-5 md:p-6">
-        <h2 class="text-lg font-black mb-4">3) פילטרים + תאריכים + החרגות</h2>
-
-        <div class="grid grid-cols-1 md:grid-cols-7 gap-3 md:gap-4">
-          <div>
-            <label class="text-xs soft font-bold">אשכול</label>
-            <select id="filter-cluster" class="w-full mt-1">
-              <option value="all">כל האשכולות</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="text-xs soft font-bold">מק״ט קו</label>
-            <select id="filter-makt" class="w-full mt-1">
-              <option value="all">הכל</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="text-xs soft font-bold">מספר קו</label>
-            <select id="filter-route" class="w-full mt-1">
-              <option value="all">הכל</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="text-xs soft font-bold">כיוון</label>
-            <select id="filter-direction" class="w-full mt-1">
-              <option value="all">הכל</option>
-              <option value="1">1</option>
-              <option value="2">2</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="text-xs soft font-bold">סוג יום</label>
-            <select id="filter-daytype" class="w-full mt-1">
-              <option value="all">הכל</option>
-              <option value="Weekday">יום חול</option>
-              <option value="Friday">שישי</option>
-              <option value="Saturday">שבת</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="text-xs soft font-bold">חלון זמן</label>
-            <select id="filter-window" class="w-full mt-1">
-              <option value="all">הכל</option>
-              <option value="Morning Peak">בוקר (06–09)</option>
-              <option value="Off-Peak">שפל</option>
-              <option value="Afternoon Peak">אחה"צ (15–18)</option>
-              <option value="Night">לילה (20+)</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="text-xs soft font-bold">שעה ספציפית</label>
-            <select id="filter-hour" class="w-full mt-1">
-              <option value="all">כל השעות</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Date range (מתאריך עד תאריך) -->
-        <div class="mt-5 pt-5 border-t border-white/10">
-          <div class="flex items-center justify-between gap-3 flex-wrap">
-            <h3 class="font-black">📅 טווח תאריכים (מתאריך–עד תאריך)</h3>
-            <span class="badge text-xs soft">זה בדיוק מה שביקשת — בלי “שבוע ידנית”.</span>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-6 gap-3 mt-3 items-end">
-            <div class="md:col-span-2">
-              <label class="text-xs soft font-bold">מתאריך</label>
-              <input id="date-from" type="date" class="input w-full mt-1"/>
-            </div>
-            <div class="md:col-span-2">
-              <label class="text-xs soft font-bold">עד תאריך</label>
-              <input id="date-to" type="date" class="input w-full mt-1"/>
-            </div>
-
-            <div class="md:col-span-2">
-              <label class="text-xs soft font-bold">החרגות מרובות (הפגנות/תאונות/חורף)</label>
-              <label class="inline-flex items-center gap-2 mt-2 text-sm font-black">
-                <input id="exclude-enabled" type="checkbox" class="accent-blue-500" checked />
-                הפעל החרגות
-              </label>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-6 gap-3 mt-4">
-            <div class="md:col-span-3">
-              <label class="text-xs soft font-bold">הוסף תאריך להחרגה</label>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
-                <input id="exclude-date-picker" type="date" class="input w-full" aria-label="בחירת תאריך להחרגה"/>
-                <input id="exclude-date-text" type="text" class="input w-full mono" placeholder="או הקלד: YYYY-MM-DD / DD/MM/YYYY" aria-label="הקלדת תאריך להחרגה"/>
-              </div>
-              <div class="flex flex-wrap gap-2 mt-2">
-                <button id="btn-add-exclude" class="btn btn-ghost">➕ הוסף תאריך</button>
-                <div class="flex items-center gap-2">
-                  <input id="exclude-range-from" type="date" class="input w-[10.5rem]" aria-label="מתאריך להחרגה"/>
-                  <span class="soft text-xs">עד</span>
-                  <input id="exclude-range-to" type="date" class="input w-[10.5rem]" aria-label="עד תאריך להחרגה"/>
-                  <button id="btn-add-exclude-range" class="btn btn-ghost">➕ הוסף טווח</button>
-                </div>
-              </div>
-              <div class="soft text-[11px] mt-2">תוכל להוסיף כמה תאריכים שתרצה. ליד כל תאריך יש × להסרה.</div>
-              <div id="excluded-badges" class="mt-2 min-h-[46px] p-2 rounded-xl border border-white/10 bg-white/5 flex flex-wrap gap-2"></div>
-            </div>
-
-            <div class="md:col-span-3">
-              <div class="flex items-center justify-between">
-                <label class="text-xs soft font-bold">או הדבקה (שורות/פסיקים)</label>
-                <button id="btn-clear-excludes" class="btn btn-ghost py-2">ניקוי</button>
-              </div>
-              <textarea id="exclude-dates" rows="3" class="w-full mt-2"
-                placeholder="דוגמא:
-2025-10-15
-16/10/2025, 2025-10-20"></textarea>
-              <div class="soft text-[11px] mt-2">פורמטים: <span class="mono">YYYY-MM-DD</span> או <span class="mono">DD/MM/YYYY</span></div>
-            </div>
-          </div>
-
-          <div class="mt-3 grid grid-cols-1 md:grid-cols-6 gap-3">
-            <div class="md:col-span-3 kpi">
-              <div class="label">כמה הוחרגו</div>
-              <div class="value text-amber-200" id="qa-excluded">0</div>
-            </div>
-            <div class="md:col-span-3 kpi">
-              <div class="label">כמה נשארו לחישוב</div>
-              <div class="value text-emerald-200" id="qa-included">0</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Policy -->
-        <div class="mt-5 pt-5 border-t border-white/10">
-          <div class="grid grid-cols-1 md:grid-cols-6 gap-3 items-center">
-            <div class="md:col-span-3">
-              <div class="flex items-center gap-3 flex-wrap">
-                <div class="font-black">אחוזון יעד:</div>
-                <input id="pct" type="range" min="50" max="99" value="85" class="w-64 accent-blue-500"/>
-                <div class="badge"><span id="pct-label" class="font-black mono">P85</span></div>
-              </div>
-              <div class="soft text-xs mt-2">התקן המומלץ מוצג יחד עם האחוזון לידו (Pxx).</div>
-            </div>
-            <div class="md:col-span-3">
-              <div class="flex items-center gap-3 flex-wrap">
-                <label class="inline-flex items-center gap-2 font-black">
-                  <input id="outliers-enabled" type="checkbox" class="accent-blue-500" checked />
-                  ניקוי חריגים (IQR)
-                </label>
-                <div class="flex items-center gap-2">
-                  <span class="soft text-xs">מכפיל:</span>
-                  <select id="iqr-mult" class="mono">
-                    <option value="1.0">1.0</option>
-                    <option value="1.5" selected>1.5</option>
-                    <option value="2.0">2.0</option>
-                    <option value="3.0">3.0</option>
-                  </select>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span class="soft text-xs">מינ׳ דגימות לקבוצה:</span>
-                  <input id="min-n" type="number" value="10" min="3" max="9999" class="mono input w-24"/>
-                </div>
-              </div>
-              <div class="soft text-xs mt-2">הטבלה + Top10 קבוצתיים, לא רק KPI כללי.</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- KPIs -->
-      <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-        <div class="kpi">
-          <div class="label">N נסיעות (לאחר פילטרים)</div>
-          <div class="value" id="kpi-n">—</div>
-        </div>
-        <div class="kpi">
-          <div class="label">ממוצע (דקות)</div>
-          <div class="value text-blue-200" id="kpi-mean">—</div>
-        </div>
-        <div class="kpi">
-          <div class="label">תקן מומלץ</div>
-          <div class="value text-purple-200" id="kpi-rec">—</div>
-          <div class="soft text-xs mt-1">האחוזון: <span class="mono font-black" id="kpi-pct">P85</span></div>
-        </div>
-        <div class="kpi">
-          <div class="label">CV (יציבות)</div>
-          <div class="value text-amber-200" id="kpi-cv">—</div>
-          <div class="text-xs mt-1 font-black" id="kpi-stability">—</div>
-        </div>
-      </div>
-
-      <!-- Charts -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div class="card glass p-5">
-          <div class="flex items-center justify-between">
-            <h2 class="text-lg font-black">Histogram</h2>
-            <span class="soft text-xs">התפלגות משכי נסיעה</span>
-          </div>
-          <div class="h-64 mt-3"><canvas id="chart-hist"></canvas></div>
-        </div>
-        <div class="card glass p-5">
-          <div class="flex items-center justify-between">
-            <h2 class="text-lg font-black">Trend לפי שעה</h2>
-            <span class="soft text-xs">ממוצע + אחוזון יעד</span>
-          </div>
-          <div class="h-64 mt-3"><canvas id="chart-trend"></canvas></div>
-        </div>
-      </div>
-
-      <!-- Top10 -->
-      <div class="card glass p-5 md:p-6">
-        <div class="flex items-center justify-between gap-3 flex-wrap">
-          <h2 class="text-lg font-black">4) Top 10 בעייתיים / עודפים</h2>
-          <div class="badge text-xs soft" id="top10-note">מחושב לפי: Rec(Px) − Planned(median). אם אין Planned → לפי CV.</div>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-          <div class="p-3 rounded-2xl border border-rose-400/20 bg-rose-500/10">
-            <div class="font-black text-rose-200 mb-2">🚨 10 “תקן לא מספיק”</div>
-            <div class="overflow-auto max-h-72 rounded-xl border border-white/10">
-              <table class="min-w-full text-sm">
-                <thead class="bg-white/5">
-                  <tr class="text-slate-200">
-                    <th class="py-2 px-3 text-right">אשכול</th>
-                    <th class="py-2 px-3 text-right">מק״ט</th>
-                    <th class="py-2 px-3 text-right">קו</th>
-                    <th class="py-2 px-3 text-right">כיוון</th>
-                    <th class="py-2 px-3 text-right">חלון/שעה</th>
-                    <th class="py-2 px-3 text-right">N</th>
-                    <th class="py-2 px-3 text-right">Planned</th>
-                    <th class="py-2 px-3 text-right">σ (דק׳)</th>
-                    <th class="py-2 px-3 text-right">Rec</th>
-                    <th class="py-2 px-3 text-right">חוסר</th>
-                  </tr>
-                </thead>
-                <tbody id="top10-worst" class="text-slate-200"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="p-3 rounded-2xl border border-emerald-400/20 bg-emerald-500/10">
-            <div class="font-black text-emerald-200 mb-2">💚 10 “עודף תקן”</div>
-            <div class="overflow-auto max-h-72 rounded-xl border border-white/10">
-              <table class="min-w-full text-sm">
-                <thead class="bg-white/5">
-                  <tr class="text-slate-200">
-                    <th class="py-2 px-3 text-right">אשכול</th>
-                    <th class="py-2 px-3 text-right">מק״ט</th>
-                    <th class="py-2 px-3 text-right">קו</th>
-                    <th class="py-2 px-3 text-right">כיוון</th>
-                    <th class="py-2 px-3 text-right">חלון/שעה</th>
-                    <th class="py-2 px-3 text-right">N</th>
-                    <th class="py-2 px-3 text-right">Planned</th>
-                    <th class="py-2 px-3 text-right">σ (דק׳)</th>
-                    <th class="py-2 px-3 text-right">Rec</th>
-                    <th class="py-2 px-3 text-right">עודף</th>
-                  </tr>
-                </thead>
-                <tbody id="top10-best" class="text-slate-200"></tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Table -->
-      <div class="card glass p-5 md:p-6">
-        <div class="flex items-center justify-between gap-3 flex-wrap">
-          <h2 class="text-lg font-black">5) טבלת תקנים מומלצים (אשכול+מק״ט+קו+כיוון+שעה)</h2>
-          <button id="btn-export" class="btn btn-success">📥 יצוא CSV</button>
-        </div>
-        <div class="soft text-xs mt-2">Rec מוצג יחד עם תגית Pxx לידו. בייצוא: RecommendedMinutes וגם Percentile.</div>
-
-        <div class="overflow-auto max-h-[420px] mt-4 rounded-2xl border border-white/10">
-          <table class="min-w-full text-sm">
-            <thead class="bg-white/6">
-              <tr class="text-slate-200">
-                <th class="py-3 px-3 text-right">אשכול</th>
-                <th class="py-3 px-3 text-right">מק״ט</th>
-                <th class="py-3 px-3 text-right">קו</th>
-                <th class="py-3 px-3 text-right">כיוון</th>
-                <th class="py-3 px-3 text-right">שעה</th>
-                <th class="py-3 px-3 text-right">N</th>
-                <th class="py-3 px-3 text-right">ממוצע</th>
-                <th class="py-3 px-3 text-right">CV</th>
-                <th class="py-3 px-3 text-right">σ (דק׳)</th>
-                <th class="py-3 px-3 text-right">Planned (מדיאן)</th>
-                <th class="py-3 px-3 text-right font-black text-purple-200">Rec</th>
-                <th class="py-3 px-3 text-right">סטטוס</th>
-              </tr>
-            </thead>
-            <tbody id="table-body" class="text-slate-200"></tbody>
-          </table>
-        </div>
-        <div class="soft text-xs mt-3" id="table-footer"></div>
-      </div>
-
-    </div>
-
-    <div class="text-center soft text-xs pb-10">
-      Single-file • PapaParse + Chart.js (CDN). אם אין אינטרנט → התלויות לא ייטענו.
-    </div>
-  </div>
-
-<script>
-/* ========= Guard ========= */
-function depsOk(){ return (typeof Papa!=="undefined") && (typeof Chart!=="undefined"); }
-
-/* ========= State ========= */
-let ALL_ROWS = [];           // raw rows as parsed objects (for remap)
-let HEADERS = [];            // union headers
-let RAW = [];                // normalized minimal rows
-let FILES = [];
-let DROPPED_BASE = 0;
-let excludedManual = new Set();
-let lastTableRows = [];
-let charts = { hist:null, trend:null };
-
-let mapping = {
-  makt: "", route: "", cluster: "", direction: "",
-  date: "", time: "", duration: "", planned: ""
-};
-
-/* ========= Elements ========= */
-const el = {
-  dropZone: document.getElementById('drop-zone'),
-  fileInput: document.getElementById('file-input'),
-  btnPick: document.getElementById('btn-pick'),
-  btnDemo: document.getElementById('btn-demo'),
-  btnReset: document.getElementById('btn-reset'),
-
-  loading: document.getElementById('loading'),
-  error: document.getElementById('error-msg'),
-  warn: document.getElementById('warn-msg'),
-
-  filesList: document.getElementById('files-list'),
-  main: document.getElementById('main'),
-
-  qaValid: document.getElementById('qa-valid'),
-  qaDropped: document.getElementById('qa-dropped'),
-  qaMinDate: document.getElementById('qa-min-date'),
-  qaMaxDate: document.getElementById('qa-max-date'),
-
-  // mapping selects
-  mapMakt: document.getElementById('map-makt'),
-  mapRoute: document.getElementById('map-route'),
-  mapCluster: document.getElementById('map-cluster'),
-  mapDir: document.getElementById('map-direction'),
-  mapDate: document.getElementById('map-date'),
-  mapTime: document.getElementById('map-time'),
-  mapDur: document.getElementById('map-duration'),
-  mapPlan: document.getElementById('map-planned'),
-
-  btnAutoMap: document.getElementById('btn-auto-map'),
-  btnApplyMap: document.getElementById('btn-apply-map'),
-  maktHealth: document.getElementById('makt-health'),
-  plannedHealth: document.getElementById('planned-health'),
-  sampleRow: document.getElementById('sample-row'),
-
-  // filters
-  fCluster: document.getElementById('filter-cluster'),
-  fMakt: document.getElementById('filter-makt'),
-  fRoute: document.getElementById('filter-route'),
-  fDir: document.getElementById('filter-direction'),
-  fDay: document.getElementById('filter-daytype'),
-  fWin: document.getElementById('filter-window'),
-  fHour: document.getElementById('filter-hour'),
-
-  dateFrom: document.getElementById('date-from'),
-  dateTo: document.getElementById('date-to'),
-
-  excludeEnabled: document.getElementById('exclude-enabled'),
-  excludePicker: document.getElementById('exclude-date-picker'),
-  excludeTextSingle: document.getElementById('exclude-date-text'),
-  excludeRangeFrom: document.getElementById('exclude-range-from'),
-  excludeRangeTo: document.getElementById('exclude-range-to'),
-  btnAddExcludeRange: document.getElementById('btn-add-exclude-range'),
-  btnAddExclude: document.getElementById('btn-add-exclude'),
-  badges: document.getElementById('excluded-badges'),
-  excludeText: document.getElementById('exclude-dates'),
-  btnClearExcludes: document.getElementById('btn-clear-excludes'),
-  qaExcluded: document.getElementById('qa-excluded'),
-  qaIncluded: document.getElementById('qa-included'),
-
-  pct: document.getElementById('pct'),
-  pctLabel: document.getElementById('pct-label'),
-  outliersEnabled: document.getElementById('outliers-enabled'),
-  iqrMult: document.getElementById('iqr-mult'),
-  minN: document.getElementById('min-n'),
-
-  kpiN: document.getElementById('kpi-n'),
-  kpiMean: document.getElementById('kpi-mean'),
-  kpiRec: document.getElementById('kpi-rec'),
-  kpiPct: document.getElementById('kpi-pct'),
-  kpiCv: document.getElementById('kpi-cv'),
-  kpiStability: document.getElementById('kpi-stability'),
-
-  top10Note: document.getElementById('top10-note'),
-  top10Worst: document.getElementById('top10-worst'),
-  top10Best: document.getElementById('top10-best'),
-
-  tableBody: document.getElementById('table-body'),
-  tableFooter: document.getElementById('table-footer'),
-
-  btnExport: document.getElementById('btn-export'),
-};
-
-/* ========= Helpers ========= */
-const pad2 = (n)=>String(n).padStart(2,'0');
-function showError(msg){ el.error.textContent=msg; el.error.classList.remove('hidden');}
-function hideError(){ el.error.classList.add('hidden'); el.error.textContent=""; }
-function showWarn(msg){ el.warn.textContent=msg; el.warn.classList.remove('hidden');}
-function hideWarn(){ el.warn.classList.add('hidden'); el.warn.textContent=""; }
-function safeNum(x){ const n=Number(x); return Number.isFinite(n)?n:null; }
-function escapeHtml(s){ return String(s).replace(/[&<>"']/g,m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m])); }
-
-function parseISOorDDMM(s){
-  if(s===null||s===undefined) return null;
-  const str=String(s).trim(); if(!str) return null;
-  const iso=str.match(/(\d{4}-\d{2}-\d{2})/); if(iso) return iso[1];
-  const m=str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-  if(m){
-    let d=parseInt(m[1],10), mo=parseInt(m[2],10), y=parseInt(m[3],10);
-    if(y<100) y+=2000;
-    if(mo<1||mo>12||d<1||d>31) return null;
-    return `${y}-${pad2(mo)}-${pad2(d)}`;
-  }
-  const dt=new Date(str);
-  if(!Number.isNaN(dt.getTime())){
-    return `${dt.getFullYear()}-${pad2(dt.getMonth()+1)}-${pad2(dt.getDate())}`;
-  }
-  return null;
-}
-function dayTypeFromISO(iso){
-  const [y,m,d]=iso.split('-').map(Number);
-  const dt=new Date(y,m-1,d);
-  const wd=dt.getDay(); // 0 Sun .. 6 Sat
-  if(wd===5) return 'Friday';
-  if(wd===6) return 'Saturday';
-  return 'Weekday';
-}
-function parseHourAny(s){
-  if(s===null||s===undefined) return null;
-  const str=String(s).trim(); if(!str) return null;
-  const dt=new Date(str);
-  if(!Number.isNaN(dt.getTime())) return dt.getHours();
-  const m=str.match(/^(\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?$/);
-  if(m){
-    const hh=parseInt(m[1],10);
-    if(hh>=0&&hh<=23) return hh;
-  }
-  const n=safeNum(str);
-  if(n!==null){
-    const hh=Math.floor(n);
-    if(hh>=0&&hh<=23) return hh;
-  }
-  return null;
-}
-function parseDurationSmart(v){
-  if(v===null||v===undefined) return null;
-  const str=String(v).trim(); if(!str) return null;
-  if(str.includes(':')){
-    const parts=str.split(':').map(x=>x.trim());
-    if(parts.some(p=>p===''||Number.isNaN(Number(p)))) return null;
-    if(parts.length===3){
-      const hh=parseInt(parts[0],10), mm=parseInt(parts[1],10), ss=parseInt(parts[2],10);
-      return hh*60+mm+(ss/60);
-    }
-    if(parts.length===2){
-      const hh=parseInt(parts[0],10), mm=parseInt(parts[1],10);
-      return hh*60+mm;
-    }
-    return null;
-  }
-  const n=safeNum(str); if(n===null) return null;
-  if(n>=300) return n/60; // seconds heuristic
-  return n; // minutes
-}
-function timeWindow(h){
-  if(h>=6 && h<9) return 'Morning Peak';
-  if(h>=15 && h<18) return 'Afternoon Peak';
-  if(h>=20) return 'Night';
-  return 'Off-Peak';
-}
-function mean(arr){ return arr.reduce((s,x)=>s+x,0)/arr.length; }
-function std(arr,m){ const v=arr.reduce((s,x)=>s+(x-m)*(x-m),0)/arr.length; return Math.sqrt(v); }
-function percentile(arr,p){
-  if(!arr.length) return 0;
-  const a=arr.slice().sort((x,y)=>x-y);
-  const idx=(p/100)*(a.length-1);
-  const lo=Math.floor(idx), hi=Math.ceil(idx), w=idx-lo;
-  return (lo===hi)?a[lo]:a[lo]*(1-w)+a[hi]*w;
-}
-function iqrFilter(vals,mult){
-  if(vals.length<4) return { kept: vals.slice(), removed:0 };
-  const q1=percentile(vals,25), q3=percentile(vals,75);
-  const iqr=q3-q1; const lo=q1-mult*iqr, hi=q3+mult*iqr;
-  const kept=vals.filter(x=>x>=lo&&x<=hi);
-  return { kept, removed: vals.length-kept.length };
-}
-function parseExcludeTextToSet(text){
-  const s=new Set();
-  if(!text) return s;
-  const tokens=text.split(/[\n,]+/g).map(x=>x.trim()).filter(Boolean);
-  for(const t of tokens){
-    const iso=parseISOorDDMM(t);
-    if(iso) s.add(iso);
-  }
-  return s;
-}
-function getExcludeSet(){
-  const s=new Set(excludedManual);
-  for(const d of parseExcludeTextToSet(el.excludeText.value)) s.add(d);
-  return s;
-}
-
-/* ========= Exclude badges ========= */
-function renderBadges(){
-  const arr=Array.from(excludedManual).sort();
-  if(!arr.length){
-    el.badges.innerHTML=`<div class="soft text-xs">לא הוחרגו תאריכים</div>`;
-    return;
-  }
-  el.badges.innerHTML = arr.map(d=>`
-    <span class="badge mono text-xs">${d}
-      <button data-date="${d}" class="font-black hover:text-red-200" title="הסר">×</button>
-    </span>
-  `).join('');
-  el.badges.querySelectorAll('button[data-date]').forEach(btn=>{
-    btn.addEventListener('click', ()=>{
-      excludedManual.delete(btn.dataset.date);
-      renderBadges();
-      updateAll();
-    });
-  });
-}
-function addExclude(){
-  const raw = (el.excludePicker && el.excludePicker.value) ? el.excludePicker.value : "";
-  const typed = (el.excludeTextSingle && el.excludeTextSingle.value) ? el.excludeTextSingle.value.trim() : "";
-  const v = (raw || typed || "").trim();
-  if(!v) return;
-
-  const iso = parseISOorDDMM(v);
-  if(!iso){
-    showWarn("תאריך לא מזוהה. השתמש/י ב-YYYY-MM-DD או DD/MM/YYYY (לדוגמה 2025-10-15).");
-    return;
-  }
-  hideWarn();
-
-  excludedManual.add(iso);
-  if(el.excludePicker) el.excludePicker.value="";
-  if(el.excludeTextSingle) el.excludeTextSingle.value="";
-  renderBadges();
-  updateAll();
-}
-function isoToUTCDate(iso){
-  const [y,m,d]=iso.split('-').map(Number);
-  return new Date(Date.UTC(y, m-1, d));
-}
-function fmtUTCDate(date){
-  return `${date.getUTCFullYear()}-${pad2(date.getUTCMonth()+1)}-${pad2(date.getUTCDate())}`;
-}
-function addExcludeRange(){
-  const a = (el.excludeRangeFrom && el.excludeRangeFrom.value) ? el.excludeRangeFrom.value : "";
-  const b = (el.excludeRangeTo && el.excludeRangeTo.value) ? el.excludeRangeTo.value : "";
-  if(!a || !b) return;
-
-  const fromIso = parseISOorDDMM(a);
-  const toIso = parseISOorDDMM(b);
-  if(!fromIso || !toIso){
-    showWarn("טווח תאריכים לא תקין. בחר/י שני תאריכים תקינים.");
-    return;
-  }
-  hideWarn();
-
-  let d1 = isoToUTCDate(fromIso);
-  let d2 = isoToUTCDate(toIso);
-  if(d2 < d1){ const tmp=d1; d1=d2; d2=tmp; }
-
-  // Guard: prevent accidental massive ranges
-  const maxDays = 370; // ~1 שנה
-  let added = 0;
-
-  for(let d = new Date(d1); d <= d2; d.setUTCDate(d.getUTCDate()+1)){
-    excludedManual.add(fmtUTCDate(d));
-    added++;
-    if(added > maxDays){
-      showWarn("הטווח גדול מדי (מעל שנה). פצל/י לטווחים קטנים יותר.");
-      break;
-    }
-  }
-
-  renderBadges();
-  updateAll();
-}
-
-/* ========= Charts ========= */
-function destroyCharts(){
-  if(charts.hist) charts.hist.destroy();
-  if(charts.trend) charts.trend.destroy();
-  charts.hist=null; charts.trend=null;
-}
-
-/* ========= Reset ========= */
-function resetAll(){
-  ALL_ROWS=[]; HEADERS=[]; RAW=[];
-  FILES=[]; DROPPED_BASE=0;
-  excludedManual=new Set();
-  lastTableRows=[];
-  destroyCharts();
-  hideError(); hideWarn();
-
-  el.fileInput.value="";
-  el.main.classList.add('hidden');
-  el.filesList.innerHTML="—";
-  el.qaValid.textContent="0";
-  el.qaDropped.textContent="0";
-  el.qaMinDate.textContent="—";
-  el.qaMaxDate.textContent="—";
-  el.qaExcluded.textContent="0";
-  el.qaIncluded.textContent="0";
-
-  el.tableBody.innerHTML="";
-  el.top10Worst.innerHTML="";
-  el.top10Best.innerHTML="";
-  el.tableFooter.textContent="";
-
-  el.maktHealth.textContent="—";
-  el.plannedHealth.textContent="—";
-  el.sampleRow.textContent="—";
-
-  mapping = { makt:"", route:"", cluster:"", direction:"", date:"", time:"", duration:"", planned:"" };
-  renderBadges();
-}
-resetAll();
-
-/* ========= Auto map ========= */
-function firstMatch(cands){
-  for(const c of cands){ if(HEADERS.includes(c)) return c; }
-  return "";
-}
-function buildAutoMapping(){
-  // ⚠️ כאן בכוונה: מק״ט = מזהה פנימי (LineId/line_id/PlanningLineId וכו') — לא RouteShortName
-  const m = {
-    makt: firstMatch(['line_id','LineId','LineID','PlanningLineId','PlanningLineID','RouteMakt','Makt','MAKT','מקט','מק"ט','מק״ט','מק"ט קו','מק״ט קו']),
-    route: firstMatch(['RouteShortName','RouteNumber','Route','Line','קו','route','line']),
-    cluster: firstMatch(['ClusterName','Cluster','cluster','Region','אשכול','אזור']),
-    direction: firstMatch(['Direction','direction','dir','כיוון']),
-    date: firstMatch(['TripSourceDate','date','Date','תאריך','TripDate']),
-    time: firstMatch(['TripSourceTime','departure_time','DepartureTime','Time','שעה','hour','Hour','Planned_Start_Time','StartTime','TripSourceDateTime']),
-    duration: firstMatch(['Duration','Actual_Duration','ActualDuration','actual_duration','משך','duration']),
-    planned: firstMatch(['PlannedDuration','planned_duration','Planned_Duration','planned','Standard','תקן','מתוכנן'])
-  };
-  return m;
-}
-function fillMappingDropdown(selectEl, chosen){
-  const opts = ['(לא נבחר)'].concat(HEADERS);
-  selectEl.innerHTML = opts.map((h,i)=>{
-    const val = (i===0) ? "" : h;
-    const txt = (i===0) ? "— (לא נבחר)" : h;
-    return `<option value="${escapeHtml(val)}">${escapeHtml(txt)}</option>`;
-  }).join('');
-  selectEl.value = chosen || "";
-}
-function refreshMappingUI(){
-  fillMappingDropdown(el.mapMakt, mapping.makt);
-  fillMappingDropdown(el.mapRoute, mapping.route);
-  fillMappingDropdown(el.mapCluster, mapping.cluster);
-  fillMappingDropdown(el.mapDir, mapping.direction);
-  fillMappingDropdown(el.mapDate, mapping.date);
-  fillMappingDropdown(el.mapTime, mapping.time);
-  fillMappingDropdown(el.mapDur, mapping.duration);
-  fillMappingDropdown(el.mapPlan, mapping.planned);
-}
-
-/* ========= Parse files ========= */
-function refreshFilesList(){
-  if(!FILES.length){ el.filesList.innerHTML="—"; return; }
-  el.filesList.innerHTML = FILES.map((f,i)=>`<div class="truncate"><span class="mono">#${i+1}</span> ${escapeHtml(f)}</div>`).join('');
-}
-
-async function processFiles(fileList){
-  if(!depsOk()){ showError("חסרות תלויות (PapaParse/Chart.js). נדרש אינטרנט או הטמעה מקומית."); return; }
-  hideError(); hideWarn();
-
-  const files = Array.from(fileList||[]);
-  if(!files.length) return;
-
-  el.loading.classList.remove('hidden');
-  ALL_ROWS=[]; HEADERS=[]; RAW=[];
-  DROPPED_BASE=0; lastTableRows=[];
-  destroyCharts();
-
-  FILES = files.map(f=>f.name);
-  refreshFilesList();
-
-  let done=0;
-  for(const f of files){
-    Papa.parse(f,{
-      header:true,
-      skipEmptyLines:true,
-      encoding:"UTF-8",
-      complete:(res)=>{
-        const rows = res.data || [];
-        ALL_ROWS = ALL_ROWS.concat(rows);
-
-        // union headers
-        for(const r of rows){
-          for(const k of Object.keys(r)){
-            if(k && !HEADERS.includes(k)) HEADERS.push(k);
-          }
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔍 מנתח עיכובים ונסועה v5</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap');
+
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #121a2b;
+            --bg-card: #1a2338;
+            --border-color: rgba(255,255,255,0.08);
+            --text-primary: #f0f4f8;
+            --text-secondary: #8892a6;
+            --accent-red: #ef4444;
+            --accent-orange: #f59e0b;
+            --accent-yellow: #eab308;
+            --accent-green: #22c55e;
+            --accent-blue: #3b82f6;
+            --accent-purple: #8b5cf6;
+            --accent-cyan: #06b6d4;
         }
 
-        done++;
-        if(done===files.length) finishLoad();
-      },
-      error:()=>{
-        done++;
-        if(done===files.length) finishLoad();
-      }
-    });
-  }
-}
-
-function getField(row, key){
-  if(!key) return null;
-  const v = row[key];
-  if(v===undefined || v===null) return null;
-  const s = String(v).trim();
-  return s==="" ? null : v;
-}
-
-function normalizeAllRows(){
-  RAW=[];
-  DROPPED_BASE=0;
-
-  for(const row of ALL_ROWS){
-    const durV = getField(row, mapping.duration);
-    const dateV = getField(row, mapping.date);
-    const timeV = getField(row, mapping.time);
-
-    if(!durV || !dateV || !timeV){ DROPPED_BASE++; continue; }
-
-    const iso = parseISOorDDMM(dateV);
-    if(!iso){ DROPPED_BASE++; continue; }
-
-    const hour = parseHourAny(timeV);
-    if(hour===null){ DROPPED_BASE++; continue; }
-
-    const durationMin = parseDurationSmart(durV);
-    if(durationMin===null || durationMin<1 || durationMin>300){ DROPPED_BASE++; continue; }
-
-    const plannedV = getField(row, mapping.planned);
-    const plannedMin = plannedV ? parseDurationSmart(plannedV) : null;
-
-    const cluster = (getField(row, mapping.cluster) ?? 'כללי');
-    const route = (getField(row, mapping.route) ?? 'Unknown');
-    const direction = (getField(row, mapping.direction) ?? '1');
-
-    const maktRaw = getField(row, mapping.makt);
-    const makt = maktRaw ? String(maktRaw) : null; // ⚠️ לא fallback למספר קו
-
-    RAW.push({
-      cluster: String(cluster),
-      makt,                   // יכול להיות null — ואז הפילטר יינעל
-      route: String(route),
-      direction: String(direction),
-      dateISO: iso,
-      dayType: dayTypeFromISO(iso),
-      hour,
-      window: timeWindow(hour),
-      duration: durationMin,
-      planned: (plannedMin!==null && plannedMin>0 && plannedMin<1000) ? plannedMin : null
-    });
-  }
-}
-
-function finishLoad(){
-  el.loading.classList.add('hidden');
-
-  if(!ALL_ROWS.length){
-    showError("לא נמצאו שורות כלל בקבצים.");
-    return;
-  }
-
-  // ברירת מחדל: Auto mapping
-  mapping = buildAutoMapping();
-  refreshMappingUI();
-
-  // אם אין mapping קריטי — נתריע
-  if(!mapping.duration || !mapping.date || !mapping.time){
-    showWarn("מיפוי אוטומטי לא מצא את כל שדות החובה (Date/Time/Duration). בחר אותם ידנית ולחץ 'החל מיפוי'.");
-  }
-
-  // נריץ נירמול ראשון (גם אם חלק חסר -> כנראה מעט/0)
-  normalizeAllRows();
-
-  if(!RAW.length){
-    showError("לא נמצאו נתונים תקינים אחרי מיפוי. בדוק 'מיפוי עמודות' ובחר Date/Time/Duration נכונים.");
-    el.main.classList.remove('hidden');
-    updateMappingHealth();
-    return;
-  }
-
-  el.qaValid.textContent = RAW.length.toLocaleString();
-  el.qaDropped.textContent = DROPPED_BASE.toLocaleString();
-
-  const dates = RAW.map(r=>r.dateISO).sort();
-  const minDate = dates[0], maxDate = dates[dates.length-1];
-  el.qaMinDate.textContent = minDate;
-  el.qaMaxDate.textContent = maxDate;
-
-  // ברירת מחדל לטווח תאריכים — אוטומטי
-  el.dateFrom.value = minDate;
-  el.dateTo.value = maxDate;
-
-  // שעות
-  el.fHour.innerHTML = `<option value="all">כל השעות</option>` + Array.from({length:24},(_,h)=>(
-    `<option value="${h}">${pad2(h)}:00 - ${pad2(h)}:59</option>`
-  )).join('');
-
-  el.main.classList.remove('hidden');
-  renderBadges();
-
-  populateClusters();
-  populateMakts();
-  populateRoutes();
-  updateMappingHealth();
-  updateAll();
-}
-
-/* ========= Mapping health ========= */
-function updateMappingHealth(){
-  // planned
-  const plannedCount = RAW.filter(r=>r.planned!==null).length;
-  el.plannedHealth.textContent = plannedCount ? `זוהה Planned ב-${plannedCount.toLocaleString()} שורות ✅` : `לא זוהה Planned ❗`;
-
-  // makt quality: אם makt חסר / אם makt נראה כמו מספר קו
-  const n = RAW.length;
-  const withMakt = RAW.filter(r=>r.makt!==null).length;
-  const uniqMakt = new Set(RAW.filter(r=>r.makt!==null).map(r=>r.makt)).size;
-
-  if(withMakt===0){
-    el.maktHealth.textContent = "לא זוהתה עמודת מק״ט (הפילטר ינעל). בחר במיפוי את מזהה המק״ט האמיתי.";
-    el.maktHealth.className = "mt-2 text-sm font-black text-amber-200";
-  } else {
-    // heuristic: אם רוב ערכי מק״ט זהים לערכי route -> כנראה טעות
-    let same = 0, checked=0;
-    for(const r of RAW){
-      if(r.makt===null) continue;
-      checked++;
-      if(String(r.makt) === String(r.route)) same++;
-    }
-    const ratio = checked ? (same/checked) : 0;
-    if(ratio > 0.90){
-      el.maktHealth.textContent = `חשד: המק״ט שנבחר שווה כמעט תמיד ל“מספר קו” (≈${Math.round(ratio*100)}%). כנראה בחרת עמודה לא נכונה.`;
-      el.maktHealth.className = "mt-2 text-sm font-black text-rose-200";
-    } else {
-      el.maktHealth.textContent = `מק״ט פעיל ✅ (Unique=${uniqMakt.toLocaleString()} מתוך ${withMakt.toLocaleString()} שורות)`;
-      el.maktHealth.className = "mt-2 text-sm font-black text-emerald-200";
-    }
-  }
-
-  // sample row
-  const s = RAW[0];
-  el.sampleRow.textContent = s ? JSON.stringify({
-    cluster:s.cluster, makt:s.makt, route:s.route, direction:s.direction,
-    date:s.dateISO, hour:s.hour, duration:s.duration, planned:s.planned
-  }) : "—";
-}
-
-/* ========= Populate filters ========= */
-function sortSmart(a,b){
-  const na=parseInt(a,10), nb=parseInt(b,10);
-  if(Number.isFinite(na)&&Number.isFinite(nb)&&na!==nb) return na-nb;
-  return String(a).localeCompare(String(b),'he');
-}
-function populateClusters(){
-  const clusters=[...new Set(RAW.map(r=>r.cluster))].sort((a,b)=>a.localeCompare(b,'he'));
-  el.fCluster.innerHTML = `<option value="all">כל האשכולות</option>` + clusters.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-}
-function populateMakts(){
-  const c = el.fCluster.value;
-  const makts = RAW.filter(r => (c==='all'?true:r.cluster===c) && r.makt!==null).map(r=>r.makt);
-  const uniq = [...new Set(makts)];
-  uniq.sort(sortSmart);
-
-  if(uniq.length===0){
-    el.fMakt.innerHTML = `<option value="all">אין מק״ט בנתונים</option>`;
-    el.fMakt.disabled = true;
-  } else {
-    el.fMakt.disabled = false;
-    const cur = el.fMakt.value || 'all';
-    el.fMakt.innerHTML = `<option value="all">הכל</option>` + uniq.map(m=>`<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
-    el.fMakt.value = uniq.includes(cur) ? cur : 'all';
-  }
-}
-function populateRoutes(){
-  const c = el.fCluster.value;
-  const m = el.fMakt.disabled ? 'all' : el.fMakt.value;
-  const filtered = RAW.filter(r => (c==='all'?true:r.cluster===c) && (m==='all'?true:String(r.makt)===String(m)));
-  const routes = [...new Set(filtered.map(r=>r.route))];
-  routes.sort(sortSmart);
-
-  const cur = el.fRoute.value || 'all';
-  el.fRoute.innerHTML = `<option value="all">הכל</option>` + routes.map(r=>`<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join('');
-  el.fRoute.value = routes.includes(cur) ? cur : 'all';
-}
-
-/* ========= Filtering ========= */
-function getFilteredData({ignoreRoute=false}={}){
-  const fC = el.fCluster.value;
-  const fM = (el.fMakt.disabled ? 'all' : el.fMakt.value);
-  const fR = el.fRoute.value;
-  const fD = el.fDir.value;
-  const fDay = el.fDay.value;
-  const fW = el.fWin.value;
-  const fH = el.fHour.value;
-
-  const from = el.dateFrom.value || null;
-  const to = el.dateTo.value || null;
-  const excl = el.excludeEnabled.checked ? getExcludeSet() : new Set();
-
-  let excludedCount=0;
-  const out=[];
-
-  for(const r of RAW){
-    if(fC!=='all' && r.cluster!==fC) continue;
-    if(fM!=='all'){
-      if(r.makt===null) continue;
-      if(String(r.makt)!==String(fM)) continue;
-    }
-    if(!ignoreRoute && fR!=='all' && r.route!==fR) continue;
-    if(fD!=='all' && r.direction!==fD) continue;
-    if(fDay!=='all' && r.dayType!==fDay) continue;
-    if(fW!=='all' && r.window!==fW) continue;
-    if(fH!=='all' && r.hour!=fH) continue;
-
-    if(from && r.dateISO<from) continue;
-    if(to && r.dateISO>to) continue;
-
-    if(excl.size && excl.has(r.dateISO)){ excludedCount++; continue; }
-    out.push(r);
-  }
-  return { data: out, excludedCount };
-}
-
-/* ========= Update all ========= */
-function updateAll(){
-  if(!RAW.length) return;
-
-  populateMakts();
-  populateRoutes();
-
-  const slice = getFilteredData({ignoreRoute:false});
-  const data = slice.data;
-
-  el.qaExcluded.textContent = slice.excludedCount.toLocaleString();
-  el.qaIncluded.textContent = data.length.toLocaleString();
-
-  updateKPI(data);
-  updateCharts(data);
-  updateTable(data);
-
-  // Top10: על אותו בסיס פילטרים אבל בלי להכריח מספר קו כדי למצוא 10
-  const baseForTop = getFilteredData({ignoreRoute:true}).data;
-  updateTop10(baseForTop);
-}
-
-function updateKPI(data){
-  const n=data.length;
-  el.kpiN.textContent = n ? n.toLocaleString() : '0';
-  if(!n){
-    el.kpiMean.textContent='—'; el.kpiRec.textContent='—'; el.kpiCv.textContent='—'; el.kpiStability.textContent='—';
-    return;
-  }
-  const durs=data.map(x=>x.duration);
-  const m=mean(durs);
-  const s=std(durs,m);
-  const cv=s/m;
-
-  const p=parseInt(el.pct.value,10);
-  const rec=percentile(durs,p);
-
-  el.kpiMean.textContent=m.toFixed(1);
-  el.kpiRec.textContent=String(Math.ceil(rec));
-  el.kpiCv.textContent=cv.toFixed(2);
-  el.kpiPct.textContent=`P${p}`;
-
-  if(cv>0.40){
-    el.kpiStability.textContent='⚠️ לא יציב';
-    el.kpiStability.className='text-xs mt-1 font-black text-red-200';
-  } else if(cv>0.25){
-    el.kpiStability.textContent='⚠️ שונות גבוהה';
-    el.kpiStability.className='text-xs mt-1 font-black text-amber-200';
-  } else {
-    el.kpiStability.textContent='✅ יציב';
-    el.kpiStability.className='text-xs mt-1 font-black text-emerald-200';
-  }
-}
-
-function updateCharts(data){
-  if(!depsOk()) return;
-  destroyCharts();
-
-  const durs=data.map(x=>x.duration);
-  if(!durs.length) return;
-
-  const ctxH=document.getElementById('chart-hist').getContext('2d');
-  const bins=26;
-  const minV=Math.min(...durs), maxV=Math.max(...durs);
-  const step=(maxV-minV)/bins || 1;
-  const labels=[], counts=new Array(bins).fill(0);
-  for(let i=0;i<bins;i++) labels.push(String(Math.round(minV+i*step)));
-  for(const v of durs){
-    const idx=Math.min(bins-1, Math.max(0, Math.floor((v-minV)/step)));
-    counts[idx]++;
-  }
-  charts.hist=new Chart(ctxH,{
-    type:'bar',
-    data:{ labels, datasets:[{ label:'נסיעות', data:counts }]},
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{ display:false }},
-      scales:{
-        x:{ ticks:{ color:'#cbd5e1' }, grid:{ color:'rgba(148,163,184,.12)'} },
-        y:{ ticks:{ color:'#cbd5e1' }, grid:{ color:'rgba(148,163,184,.12)'} }
-      }
-    }
-  });
-
-  const ctxT=document.getElementById('chart-trend').getContext('2d');
-  const p=parseInt(el.pct.value,10);
-  const hours=Array.from({length:24},(_,h)=>h);
-  const avgByH=[], pctByH=[];
-  hours.forEach(h=>{
-    const vals=data.filter(r=>r.hour===h).map(r=>r.duration);
-    if(!vals.length){ avgByH.push(null); pctByH.push(null); return; }
-    avgByH.push(mean(vals));
-    pctByH.push(percentile(vals,p));
-  });
-  charts.trend=new Chart(ctxT,{
-    type:'line',
-    data:{
-      labels:hours.map(h=>pad2(h)),
-      datasets:[
-        { label:'ממוצע', data:avgByH, tension:.35, pointRadius:2, borderWidth:2 },
-        { label:`P${p}`, data:pctByH, tension:.35, pointRadius:3, borderWidth:3 }
-      ]
-    },
-    options:{
-      responsive:true, maintainAspectRatio:false,
-      plugins:{ legend:{ labels:{ color:'#e5e7eb', font:{ weight:'800' }}}},
-      scales:{
-        x:{ ticks:{ color:'#cbd5e1' }, grid:{ color:'rgba(148,163,184,.12)'} },
-        y:{ ticks:{ color:'#cbd5e1' }, grid:{ color:'rgba(148,163,184,.12)'}, beginAtZero:true }
-      }
-    }
-  });
-}
-
-function updateTable(data){
-  const p=parseInt(el.pct.value,10);
-  const pTag=`P${p}`;
-  const minN=Math.max(3, parseInt(el.minN.value,10)||10);
-  const outliersOn=el.outliersEnabled.checked;
-  const mult=parseFloat(el.iqrMult.value)||1.5;
-
-  const groups=new Map();
-  for(const r of data){
-    const maktKey = (r.makt===null) ? '—' : String(r.makt);
-    const key=`${r.cluster}|${maktKey}|${r.route}|${r.direction}|${r.hour}`;
-    if(!groups.has(key)) groups.set(key,{ cluster:r.cluster, makt:maktKey, route:r.route, direction:r.direction, hour:r.hour, durs:[], planned:[] });
-    const g=groups.get(key);
-    g.durs.push(r.duration);
-    if(r.planned!==null) g.planned.push(r.planned);
-  }
-
-  const rows=[];
-  let removedOutliersTotal=0;
-
-  for(const g of groups.values()){
-    if(g.durs.length<minN) continue;
-
-    let durs=g.durs;
-    let removed=0;
-    if(outliersOn){
-      const res=iqrFilter(durs,mult);
-      durs=res.kept; removed=res.removed;
-      removedOutliersTotal+=removed;
-      if(durs.length<minN) continue;
-    }
-
-    const m=mean(durs);
-    const s=std(durs,m);
-    const cv=s/m;
-
-    const rec=Math.ceil(percentile(durs,p));
-
-    const plannedOk = g.planned.length >= Math.max(5, Math.floor(g.durs.length*0.35));
-    const plannedMed = plannedOk ? percentile(g.planned,50) : null;
-
-    let status='תקין';
-    if(plannedMed!==null){
-      const gap = rec - plannedMed;
-      if(gap>3) status='תקן חסר';
-      else if(gap<-3) status='עודף תקן';
-      else if(cv>0.25) status='שונות גבוהה';
-    } else {
-      if(cv>0.50) status='דורש בדיקה';
-      else if(cv>0.25) status='שונות גבוהה';
-    }
-
-    rows.push({
-      cluster:g.cluster, makt:g.makt, route:g.route, direction:g.direction, hour:g.hour,
-      n_raw:g.durs.length, n_used:durs.length, removed_outliers:removed,
-      mean:m, cv,
-      std_minutes: s,
-      planned_median: plannedMed,
-      rec_minutes: rec,
-      percentile: pTag,
-      status
-    });
-  }
-
-  rows.sort((a,b)=> sortSmart(a.makt,b.makt) || sortSmart(a.route,b.route) || (a.hour-b.hour));
-  lastTableRows=rows;
-
-  if(!rows.length){
-    el.tableBody.innerHTML=`<tr><td colspan="12" class="py-4 px-3 soft">אין קבוצות להצגה (בדוק מינימום דגימות/פילטרים/טווח תאריכים).</td></tr>`;
-    el.tableFooter.textContent="";
-    return;
-  }
-
-  el.tableBody.innerHTML = rows.map(r=>{
-    const plannedTxt = (r.planned_median===null) ? '—' : r.planned_median.toFixed(1);
-    const statusCls =
-      r.status.includes('חסר') ? 'text-rose-200' :
-      r.status.includes('עודף') ? 'text-emerald-200' :
-      r.status.includes('שונות') ? 'text-amber-200' :
-      r.status.includes('בדיקה') ? 'text-red-200' :
-      'text-emerald-200';
-
-    const recCell = `
-      <div class="flex items-center justify-between gap-2">
-        <span class="font-black text-purple-200 mono">${r.rec_minutes}</span>
-        <span class="badge mono text-[11px]">${r.percentile}</span>
-      </div>
-    `;
-
-    return `
-      <tr class="border-b border-white/5 hover:bg-white/5 transition">
-        <td class="py-3 px-3 text-xs">${escapeHtml(r.cluster)}</td>
-        <td class="py-3 px-3 mono font-black">${escapeHtml(r.makt)}</td>
-        <td class="py-3 px-3 font-black">${escapeHtml(r.route)}</td>
-        <td class="py-3 px-3">${escapeHtml(r.direction)}</td>
-        <td class="py-3 px-3 mono">${pad2(r.hour)}:00</td>
-        <td class="py-3 px-3 mono">${r.n_used}<span class="soft">/${r.n_raw}</span></td>
-        <td class="py-3 px-3 mono">${r.mean.toFixed(1)}</td>
-        <td class="py-3 px-3 mono">${r.cv.toFixed(2)}</td>
-        <td class="py-3 px-3 mono">${Number.isFinite(r.std_minutes) ? r.std_minutes.toFixed(1) : "—"}</td>
-        <td class="py-3 px-3 mono">${plannedTxt}</td>
-        <td class="py-3 px-3">${recCell}</td>
-        <td class="py-3 px-3 font-black ${statusCls}">${escapeHtml(r.status)}</td>
-      </tr>
-    `;
-  }).join('');
-
-  const outTxt = outliersOn ? `ניקוי חריגים פעיל (IQR×${el.iqrMult.value}). הוסרו חריגים בטבלה: ${removedOutliersTotal.toLocaleString()}` : `ניקוי חריגים כבוי.`;
-  el.tableFooter.textContent = `${outTxt} • קבוצות: ${rows.length.toLocaleString()} • מינ׳ דגימות: ${minN}`;
-}
-
-function topRowHtml(r, tail, tailCls){
-  const plannedTxt = (r.planned===null) ? '—' : r.planned.toFixed(1);
-  return `
-    <tr class="border-b border-white/5 hover:bg-white/5 transition">
-      <td class="py-2 px-3 text-xs">${escapeHtml(r.cluster)}</td>
-      <td class="py-2 px-3 mono font-black">${escapeHtml(r.makt)}</td>
-      <td class="py-2 px-3 font-black">${escapeHtml(r.route)}</td>
-      <td class="py-2 px-3">${escapeHtml(r.direction)}</td>
-      <td class="py-2 px-3 text-xs">${escapeHtml(r.label)}</td>
-      <td class="py-2 px-3 mono">${r.n}</td>
-      <td class="py-2 px-3 mono">${plannedTxt}</td>
-      <td class="py-2 px-3 mono">${Number.isFinite(r.std_minutes) ? r.std_minutes.toFixed(1) : "—"}</td>
-      <td class="py-2 px-3 mono font-black">${r.rec}</td>
-      <td class="py-2 px-3 mono font-black ${tailCls}">${tail}</td>
-    </tr>
-  `;
-}
-
-function updateTop10(data){
-  const p=parseInt(el.pct.value,10);
-  const pTag=`P${p}`;
-  const outliersOn=el.outliersEnabled.checked;
-  const mult=parseFloat(el.iqrMult.value)||1.5;
-  const minN=Math.max(10, parseInt(el.minN.value,10)||10);
-  const hourSpecific=(el.fHour.value!=='all');
-
-  const groups=new Map();
-  for(const r of data){
-    const maktKey = (r.makt===null) ? '—' : String(r.makt);
-    const key = hourSpecific
-      ? `${r.cluster}|${maktKey}|${r.route}|${r.direction}|${r.window}|${r.hour}`
-      : `${r.cluster}|${maktKey}|${r.route}|${r.direction}|${r.window}`;
-
-    if(!groups.has(key)) groups.set(key,{
-      cluster:r.cluster, makt:maktKey, route:r.route, direction:r.direction,
-      label: hourSpecific ? `${r.window} • ${pad2(r.hour)}:00` : r.window,
-      durs:[], planned:[]
-    });
-    const g=groups.get(key);
-    g.durs.push(r.duration);
-    if(r.planned!==null) g.planned.push(r.planned);
-  }
-
-  const rows=[];
-  for(const g of groups.values()){
-    if(g.durs.length<minN) continue;
-
-    let durs=g.durs;
-    if(outliersOn) durs=iqrFilter(durs,mult).kept;
-    if(durs.length<minN) continue;
-
-    const rec=Math.ceil(percentile(durs,p));
-    const m=mean(durs);
-    const s=std(durs,m);
-    const cv=s/m;
-
-    const plannedOk = g.planned.length >= Math.max(5, Math.floor(g.durs.length*0.35));
-    const plannedMed = plannedOk ? percentile(g.planned,50) : null;
-
-    rows.push({ cluster:g.cluster, makt:g.makt, route:g.route, direction:g.direction, label:g.label, n:durs.length, planned:plannedMed, rec, cv, std_minutes:s });
-  }
-
-  const havePlanned = rows.some(r=>r.planned!==null);
-
-  if(havePlanned){
-    el.top10Note.textContent = `מחושב לפי: Rec(${pTag}) − Planned(median). (ללא Planned — לא נכלל בדירוג)`;
-    const withPlanned=rows.filter(r=>r.planned!==null).map(r=>{
-      const gap=r.rec-r.planned;
-      return { ...r, shortage:Math.max(gap,0), excess:Math.max(-gap,0) };
-    });
-
-    const worst=withPlanned.filter(r=>r.shortage>0.01).sort((a,b)=>b.shortage-a.shortage).slice(0,10);
-    const best=withPlanned.filter(r=>r.excess>0.01).sort((a,b)=>b.excess-a.excess).slice(0,10);
-
-    el.top10Worst.innerHTML = worst.length ? worst.map(r=>topRowHtml(r, `+${r.shortage.toFixed(1)}`, "text-rose-200")).join('')
-      : `<tr><td colspan="10" class="py-3 px-3 soft">אין “חוסר תקן” לפי הפילטרים.</td></tr>`;
-
-    el.top10Best.innerHTML = best.length ? best.map(r=>topRowHtml(r, `+${r.excess.toFixed(1)}`, "text-emerald-200")).join('')
-      : `<tr><td colspan="10" class="py-3 px-3 soft">אין “עודף תקן” לפי הפילטרים.</td></tr>`;
-  } else {
-    el.top10Note.textContent = `PlannedDuration לא זוהה → דירוג לפי CV (שונות). Rec=${pTag}.`;
-    const worst=rows.slice().sort((a,b)=>b.cv-a.cv).slice(0,10);
-    const best=rows.slice().sort((a,b)=>a.cv-b.cv).slice(0,10);
-
-    el.top10Worst.innerHTML = worst.length ? worst.map(r=>topRowHtml(r, `CV=${r.cv.toFixed(2)}`, "text-rose-200")).join('')
-      : `<tr><td colspan="10" class="py-3 px-3 soft">אין מספיק נתונים לדירוג.</td></tr>`;
-
-    el.top10Best.innerHTML = best.length ? best.map(r=>topRowHtml(r, `CV=${r.cv.toFixed(2)}`, "text-emerald-200")).join('')
-      : `<tr><td colspan="10" class="py-3 px-3 soft">אין מספיק נתונים לדירוג.</td></tr>`;
-  }
-}
-
-/* ========= Export ========= */
-function exportCSV(){
-  if(!depsOk()){ showError("PapaParse לא נטען — לא ניתן לייצא."); return; }
-  if(!lastTableRows.length){ showError("אין נתונים לייצוא (הטבלה ריקה)."); return; }
-  hideError();
-
-  const payload = lastTableRows.map(r=>({
-    Cluster: r.cluster,
-    Makt: r.makt,
-    RouteNumber: r.route,
-    Direction: r.direction,
-    Hour: `${pad2(r.hour)}:00`,
-    SamplesUsed: r.n_used,
-    SamplesRaw: r.n_raw,
-    MeanMinutes: Number(r.mean.toFixed(2)),
-    CV: Number(r.cv.toFixed(3)),
-    StdDevMinutes: Number((r.std_minutes ?? 0).toFixed(2)),
-    PlannedMedianMinutes: (r.planned_median===null ? "" : Number(r.planned_median.toFixed(2))),
-    RecommendedMinutes: r.rec_minutes,
-    Percentile: r.percentile,
-    Status: r.status
-  }));
-
-  const csv = Papa.unparse(payload);
-  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href=url;
-  a.download=`standards_${new Date().toISOString().slice(0,10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/* ========= Events ========= */
-el.btnPick.addEventListener('click', ()=>el.fileInput.click());
-el.dropZone.addEventListener('click', ()=>el.fileInput.click());
-el.fileInput.addEventListener('change', (e)=>processFiles(e.target.files));
-
-el.dropZone.addEventListener('dragover',(e)=>{e.preventDefault(); el.dropZone.classList.add('dragover');});
-el.dropZone.addEventListener('dragleave',()=>el.dropZone.classList.remove('dragover'));
-el.dropZone.addEventListener('drop',(e)=>{
-  e.preventDefault(); el.dropZone.classList.remove('dragover');
-  if(e.dataTransfer.files && e.dataTransfer.files.length) processFiles(e.dataTransfer.files);
-});
-
-el.btnReset.addEventListener('click', resetAll);
-el.btnExport.addEventListener('click', exportCSV);
-
-el.btnAddExclude.addEventListener('click', addExclude);
-if(el.btnAddExcludeRange) el.btnAddExcludeRange.addEventListener('click', addExcludeRange);
-el.excludePicker.addEventListener('keydown', (e)=>{ if(e.key==='Enter') addExclude(); });
-if(el.excludeTextSingle) el.excludeTextSingle.addEventListener('keydown', (e)=>{ if(e.key==='Enter') addExclude(); });
-if(el.excludeRangeFrom) el.excludeRangeFrom.addEventListener('keydown', (e)=>{ if(e.key==='Enter') addExcludeRange(); });
-if(el.excludeRangeTo) el.excludeRangeTo.addEventListener('keydown', (e)=>{ if(e.key==='Enter') addExcludeRange(); });
-el.btnClearExcludes.addEventListener('click', ()=>{
-  el.excludeText.value="";
-  excludedManual = new Set();
-  if(el.excludePicker) el.excludePicker.value="";
-  if(el.excludeTextSingle) el.excludeTextSingle.value="";
-  if(el.excludeRangeFrom) el.excludeRangeFrom.value="";
-  if(el.excludeRangeTo) el.excludeRangeTo.value="";
-  renderBadges();
-  updateAll();
-});
-
-el.pct.addEventListener('input', ()=>{
-  el.pctLabel.textContent=`P${el.pct.value}`;
-  el.kpiPct.textContent=`P${el.pct.value}`;
-  updateAll();
-});
-
-// Mapping buttons
-el.btnAutoMap.addEventListener('click', ()=>{
-  mapping = buildAutoMapping();
-  refreshMappingUI();
-  showWarn("מיפוי אוטומטי נטען. עכשיו לחץ 'החל מיפוי'.");
-});
-el.btnApplyMap.addEventListener('click', ()=>{
-  // read mapping from UI
-  mapping.makt = el.mapMakt.value;
-  mapping.route = el.mapRoute.value;
-  mapping.cluster = el.mapCluster.value;
-  mapping.direction = el.mapDir.value;
-  mapping.date = el.mapDate.value;
-  mapping.time = el.mapTime.value;
-  mapping.duration = el.mapDur.value;
-  mapping.planned = el.mapPlan.value;
-
-  if(!mapping.duration || !mapping.date || !mapping.time){
-    showError("חובה לבחור לפחות: תאריך + שעה/זמן + Duration, אחרת אין חישוב.");
-    return;
-  }
-  hideError();
-
-  normalizeAllRows();
-  if(!RAW.length){
-    showError("אחרי המיפוי לא נשארו שורות תקינות. בדוק פורמטים של Date/Time/Duration.");
-    updateMappingHealth();
-    return;
-  }
-
-  el.qaValid.textContent = RAW.length.toLocaleString();
-  el.qaDropped.textContent = DROPPED_BASE.toLocaleString();
-
-  const dates = RAW.map(r=>r.dateISO).sort();
-  const minDate=dates[0], maxDate=dates[dates.length-1];
-  el.qaMinDate.textContent=minDate;
-  el.qaMaxDate.textContent=maxDate;
-
-  // עדכן טווח תאריכים אם ריק
-  if(!el.dateFrom.value) el.dateFrom.value=minDate;
-  if(!el.dateTo.value) el.dateTo.value=maxDate;
-
-  populateClusters();
-  populateMakts();
-  populateRoutes();
-  updateMappingHealth();
-  updateAll();
-  hideWarn();
-});
-
-// filter listeners
-[
-  el.fCluster, el.fMakt, el.fRoute, el.fDir, el.fDay, el.fWin, el.fHour,
-  el.dateFrom, el.dateTo,
-  el.excludeEnabled, el.excludeText,
-  el.outliersEnabled, el.iqrMult, el.minN
-].forEach(x=>x.addEventListener('change', updateAll));
-
-el.fCluster.addEventListener('change', ()=>{ populateMakts(); populateRoutes(); updateAll(); });
-el.fMakt.addEventListener('change', ()=>{ populateRoutes(); updateAll(); });
-
-/* ========= Demo ========= */
-function loadDemo(){
-  // Demo includes real makt separate from route
-  const demo = [];
-  const clusters = ['שרון עירוני','שרון עירוני','שרון עירוני','שרון בינעירוני'];
-  for(let d=1; d<=12; d++){
-    const dateISO = `2025-10-${pad2(d)}`;
-    for(let h=6; h<=20; h+=2){
-      // two "Route 1" different makt
-      demo.push({ ClusterName: clusters[d%clusters.length], line_id: "10570", RouteShortName: "1", Direction:"1", TripSourceDate: dateISO, TripSourceTime: `${pad2(h)}:10`, Duration: 18+Math.random()*6, PlannedDuration: 18 });
-      demo.push({ ClusterName: clusters[d%clusters.length], line_id: "20570", RouteShortName: "1", Direction:"1", TripSourceDate: dateISO, TripSourceTime: `${pad2(h)}:40`, Duration: 26+Math.random()*10, PlannedDuration: 22 });
-      demo.push({ ClusterName: clusters[d%clusters.length], line_id: "30555", RouteShortName: "10", Direction:"2", TripSourceDate: dateISO, TripSourceTime: `${pad2(h)}:20`, Duration: 35+Math.random()*12, PlannedDuration: 34 });
-    }
-  }
-  ALL_ROWS = demo;
-  HEADERS = Object.keys(demo[0]);
-  FILES = ["DEMO.csv"];
-  refreshFilesList();
-
-  mapping = buildAutoMapping();
-  refreshMappingUI();
-
-  normalizeAllRows();
-  el.qaValid.textContent = RAW.length.toLocaleString();
-  el.qaDropped.textContent = DROPPED_BASE.toLocaleString();
-
-  const dates = RAW.map(r=>r.dateISO).sort();
-  const minDate=dates[0], maxDate=dates[dates.length-1];
-  el.qaMinDate.textContent=minDate;
-  el.qaMaxDate.textContent=maxDate;
-
-  el.dateFrom.value=minDate;
-  el.dateTo.value=maxDate;
-
-  el.fHour.innerHTML = `<option value="all">כל השעות</option>` + Array.from({length:24},(_,h)=>(
-    `<option value="${h}">${pad2(h)}:00 - ${pad2(h)}:59</option>`
-  )).join('');
-
-  el.main.classList.remove('hidden');
-  renderBadges();
-  populateClusters();
-  populateMakts();
-  populateRoutes();
-  updateMappingHealth();
-  updateAll();
-}
-el.btnDemo.addEventListener('click', loadDemo);
-
-
-
-// ===== מדריך פשוט (Modal) =====
-window.addEventListener('DOMContentLoaded', ()=>{
-  const btn = document.getElementById('btn-help');
-  const modal = document.getElementById('help-modal');
-  const backdrop = document.getElementById('help-backdrop');
-  const closeBtn = document.getElementById('btn-help-close');
-
-  if(!btn || !modal || !backdrop || !closeBtn) return;
-
-  function openHelp(){
-    modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
-  }
-  function closeHelp(){
-    modal.classList.add('hidden');
-    document.body.style.overflow = '';
-  }
-
-  btn.addEventListener('click', openHelp);
-  closeBtn.addEventListener('click', closeHelp);
-  backdrop.addEventListener('click', closeHelp);
-
-  document.addEventListener('keydown', (e)=>{
-    if(e.key === 'Escape' && !modal.classList.contains('hidden')) closeHelp();
-  });
-});
-
-</script>
-
-  <!-- Help Modal -->
-  <div id="help-modal" class="fixed inset-0 z-50 hidden">
-    <div id="help-backdrop" class="absolute inset-0 bg-black/60"></div>
-    <div class="relative mx-auto mt-10 md:mt-16 w-[94%] max-w-3xl">
-      <div class="card p-5 md:p-6 border border-slate-700 bg-slate-900/95">
-        <div class="flex items-start justify-between gap-3">
-          <div>
-            <h2 class="text-xl md:text-2xl font-black">מדריך פשוט לקריאת הנתונים</h2>
-            <p class="soft text-sm mt-1">המטרה: לבחור “זמן תקן” שעוזר לאמינות בלי לנפח תשומות.</p>
-          </div>
-          <button id="btn-help-close" class="btn btn-danger">סגור ✕</button>
-        </div>
-
-        <div class="mt-4 space-y-4 text-sm leading-7">
-          <div class="p-4 rounded-2xl bg-slate-950/40 border border-slate-800">
-            <div class="font-extrabold mb-1">1) מה ההיסטוגרם (Histogram)?</div>
-            <div class="soft">
-              זה גרף שמראה <b>כמה נסיעות היו בכל טווח דקות</b>.<br/>
-              עמודה גבוהה = הרבה נסיעות סביב הזמן הזה. “זנב” ארוך ימינה = יש מעט נסיעות ארוכות מאוד (למשל תאונות/הפגנות/חורף).
-            </div>
-          </div>
-
-          <div class="p-4 rounded-2xl bg-slate-950/40 border border-slate-800">
-            <div class="font-extrabold mb-1">2) מה ההבדל בין ממוצע לבין אחוזון?</div>
-            <ul class="list-disc pr-5 soft">
-              <li><b>ממוצע</b> = מספר אחד שמייצג “בערך כמה זה בדרך כלל”. הוא נמשך למעלה אם יש חריגים.</li>
-              <li><b>אחוזון (P85/P90…)</b> = זמן שמכסה אחוז מהנסיעות. לדוגמה <b>P90</b> אומר: 90% מהנסיעות קצרות/שוות לזה, ורק 10% ארוכות יותר.</li>
-              <li><b>Rec</b> הוא “זמן התקן המומלץ” והוא בדרך כלל אחוזון (לפי המדיניות/הסליידר).</li>
-            </ul>
-          </div>
-
-          <div class="p-4 rounded-2xl bg-slate-950/40 border border-slate-800">
-            <div class="font-extrabold mb-1">3) פירוש עמודות בטבלה</div>
-            <ul class="list-disc pr-5 soft">
-              <li><b>N</b> = כמה נסיעות נכנסו לחישוב בקבוצה (יותר טוב).</li>
-              <li><b>σ (סטיית תקן, בדקות)</b> = “כמה זה קופץ” בדקות. גבוה = פחות צפוי.</li>
-              <li><b>CV</b> = שונות יחסית (σ חלקי ממוצע). טוב להשוואה בין נסיעות קצרות וארוכות.</li>
-              <li><b>Planned</b> = הזמן המתוכנן בלו״ז (אם יש בעמודה).</li>
-              <li><b>Rec</b> = התקן המומלץ. לידו מופיע <b>Pxx</b> (האחוזון ששימש לחישוב).</li>
-              <li><b>סטטוס</b>: “תקן חסר” = Rec גבוה מ-Planned (כנראה תכנון קצר מדי). “תקן עודף” = Rec נמוך מ-Planned (אולי יש מקום לחיסכון).</li>
-            </ul>
-          </div>
-
-          <div class="p-4 rounded-2xl bg-slate-950/40 border border-slate-800">
-            <div class="font-extrabold mb-1">4) למה יש ניקוי חריגים (IQR)?</div>
-            <div class="soft">
-              לפעמים יש נסיעות “לא מייצגות” (תקלת מדידה / נסיעה חריגה מאוד). ניקוי IQR מסיר קצוות כדי שהתקן לא יקפוץ סתם.<br/>
-              טיפ: אם אתה יודע שיש ימים חריגים אמיתיים (הפגנות/שלג) — עדיף <b>להחריג תאריכים</b> ולא רק לסמוך על IQR.
-            </div>
-          </div>
-
-          <div class="p-4 rounded-2xl bg-slate-950/40 border border-slate-800">
-            <div class="font-extrabold mb-1">5) איך להחריג ימים חריגים?</div>
-            <ul class="list-disc pr-5 soft">
-              <li>בחר <b>מתאריך עד תאריך</b> כדי לעבוד על טווח מסוים.</li>
-              <li>הוסף לרשימת “תאריכים להחרגה” כמה ימים (אפשר כמה תאריכים) – והכלי יוציא אותם מהחישוב.</li>
-              <li>אם אחרי החרגה ה-σ/CV יורדים משמעותית — זה סימן שהיו “ימים מיוחדים” שזיהמו את התקן.</li>
-            </ul>
-          </div>
-
-          <div class="p-4 rounded-2xl bg-slate-950/40 border border-slate-800">
-            <div class="font-extrabold mb-1">6) במה לתקן קודם?</div>
-            <div class="soft">
-              כלל פשוט: תתחיל איפה שיש גם <b>תקן חסר</b> וגם <b>N גבוה</b>.<br/>
-              אחרי זה תסתכל על <b>σ/CV גבוהים</b> (שם האמינות בסיכון).<br/>
-              ולבסוף — <b>תקן עודף</b> עם N גבוה הוא הזדמנות לחיסכון בתשומות.
-            </div>
-          </div>
-
-          <div class="text-xs soft">
-            הערה: אם אין Planned בנתונים, “תקן חסר/עודף” פחות רלוונטי, והכלי יתבסס יותר על שונות (CV/σ) כדי לזהות בעייתיות.
-          </div>
-        </div>
-      </div>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Heebo', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        .container { max-width: 1600px; margin: 0 auto; padding: 1.5rem; }
+
+        .header {
+            text-align: center;
+            margin-bottom: 2rem;
+            padding: 2rem;
+            background: linear-gradient(135deg, var(--bg-secondary), var(--bg-card));
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 0.5rem;
+        }
+
+        .header p { color: var(--text-secondary); font-size: 1.1rem; }
+        .version-badge {
+            display: inline-block;
+            background: var(--accent-purple);
+            padding: 0.25rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            margin-top: 0.5rem;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1rem;
+            border: 1px solid var(--border-color);
+        }
+
+        .card-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+
+        .upload-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .upload-zone:hover {
+            border-color: var(--accent-blue);
+            background: rgba(59, 130, 246, 0.05);
+        }
+
+        .upload-zone.loaded {
+            border-color: var(--accent-green);
+            background: rgba(34, 197, 94, 0.1);
+        }
+
+        .upload-zone input { display: none; }
+
+        .btn {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            color: white;
+            border: none;
+            padding: 0.75rem 1.5rem;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 20px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+        .btn-sm {
+            padding: 0.4rem 0.8rem;
+            font-size: 0.85rem;
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+        }
+
+        .btn-outline:hover {
+            background: var(--bg-secondary);
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-outline.active {
+            background: var(--accent-blue);
+            border-color: var(--accent-blue);
+        }
+
+        .stat-card {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.25rem;
+            text-align: center;
+            border: 1px solid var(--border-color);
+        }
+
+        .stat-value { font-size: 2rem; font-weight: 700; }
+        .stat-label { font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.25rem; }
+
+        .stat-red .stat-value { color: var(--accent-red); }
+        .stat-orange .stat-value { color: var(--accent-orange); }
+        .stat-green .stat-value { color: var(--accent-green); }
+        .stat-blue .stat-value { color: var(--accent-blue); }
+        .stat-purple .stat-value { color: var(--accent-purple); }
+
+        select, input[type="text"], input[type="number"], input[type="date"] {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 0.9rem;
+        }
+
+        select:focus, input:focus { outline: none; border-color: var(--accent-blue); }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+
+        th, td {
+            padding: 0.75rem;
+            text-align: right;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        th { background: var(--bg-secondary); font-weight: 600; position: sticky; top: 0; z-index: 10; }
+        tr:hover { background: rgba(255,255,255,0.02); }
+        tr.highlight { background: rgba(239, 68, 68, 0.15); }
+        tr.recommend { background: rgba(245, 158, 11, 0.15); }
+
+        .badge {
+            display: inline-block;
+            padding: 0.25rem 0.5rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .badge-red { background: rgba(239, 68, 68, 0.2); color: var(--accent-red); }
+        .badge-orange { background: rgba(245, 158, 11, 0.2); color: var(--accent-orange); }
+        .badge-yellow { background: rgba(234, 179, 8, 0.2); color: var(--accent-yellow); }
+        .badge-green { background: rgba(34, 197, 94, 0.2); color: var(--accent-green); }
+        .badge-blue { background: rgba(59, 130, 246, 0.2); color: var(--accent-blue); }
+        .badge-purple { background: rgba(139, 92, 246, 0.2); color: var(--accent-purple); }
+
+        .scrollable { max-height: 600px; overflow-y: auto; }
+        .hidden { display: none !important; }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(10, 14, 23, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid var(--border-color);
+            border-top-color: var(--accent-blue);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .hour-chart {
+            display: flex;
+            align-items: flex-end;
+            gap: 4px;
+            height: 150px;
+            padding: 1rem;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+        }
+
+        .hour-bar {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .hour-bar-fill {
+            width: 100%;
+            border-radius: 4px 4px 0 0;
+            min-height: 4px;
+            transition: height 0.3s ease;
+            cursor: pointer;
+        }
+
+        .hour-bar-fill:hover { opacity: 0.8; }
+        .hour-label { font-size: 0.65rem; color: var(--text-secondary); }
+
+        .filters-bar {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            align-items: center;
+            padding: 1rem;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+
+        .filter-group { display: flex; flex-direction: column; gap: 0.25rem; }
+        .filter-label { font-size: 0.75rem; color: var(--text-secondary); }
+
+        .segment-card {
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+            border-right: 4px solid;
+        }
+
+        .segment-card.slow { border-color: var(--accent-red); }
+        .segment-card.moderate { border-color: var(--accent-orange); }
+        .segment-card.ok { border-color: var(--accent-green); }
+        .segment-card.recommend-skip {
+            border-color: var(--accent-yellow);
+            background: rgba(234, 179, 8, 0.1);
+        }
+
+        .recommendation-box {
+            background: linear-gradient(135deg, rgba(234, 179, 8, 0.2), rgba(245, 158, 11, 0.1));
+            border: 2px solid var(--accent-yellow);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1rem 0;
+        }
+
+        .recommendation-box h3 {
+            color: var(--accent-yellow);
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .recommendation-item {
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+        }
+
+        .recommendation-item:hover {
+            background: var(--bg-card);
+        }
+
+        .exclusion-section {
+            background: var(--bg-secondary);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-top: 1rem;
+        }
+
+        .exclusion-group {
+            margin-bottom: 1rem;
+        }
+
+        .exclusion-group h4 {
+            font-size: 0.9rem;
+            margin-bottom: 0.5rem;
+            color: var(--text-secondary);
+        }
+
+        .exclusion-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .exclusion-btn {
+            padding: 0.4rem 0.8rem;
+            font-size: 0.8rem;
+            border-radius: 6px;
+            cursor: pointer;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            transition: all 0.2s;
+        }
+
+        .exclusion-btn:hover {
+            border-color: var(--accent-blue);
+        }
+
+        .exclusion-btn.selected {
+            background: var(--accent-red);
+            border-color: var(--accent-red);
+            color: white;
+        }
+
+        .day-tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .day-tab {
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 1px solid var(--border-color);
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            transition: all 0.2s;
+        }
+
+        .day-tab:hover {
+            background: var(--bg-card);
+        }
+
+        .day-tab.active {
+            background: var(--accent-blue);
+            border-color: var(--accent-blue);
+        }
+
+        .debug-box {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid var(--accent-blue);
+            border-radius: 8px;
+            padding: 1rem;
+            margin: 1rem 0;
+            font-size: 0.85rem;
+        }
+
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+        }
+
+        .checkbox-group input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        @media (max-width: 768px) {
+            .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-overlay hidden" id="loadingOverlay">
+        <div class="spinner"></div>
+        <div style="margin-top: 1rem;" id="loadingText">טוען...</div>
     </div>
-  </div>
 
+    <div class="container">
+        <div class="header">
+            <h1>🔍 מנתח עיכובים ונסועה</h1>
+            <p>זיהוי קווים ותחנות בעייתיות + המלצות לשינוי מסלול</p>
+            <div class="version-badge">v5.0 - הפרדת ימים + החרגות חגים</div>
+        </div>
+
+        <!-- Upload Section -->
+        <div class="card">
+            <div class="card-title">📁 העלאת קבצים</div>
+
+            <div class="grid-3">
+                <div>
+                    <div class="upload-zone" id="runtimeZone" onclick="document.getElementById('runtimeInput').click()">
+                        <input type="file" id="runtimeInput" accept=".csv,.xlsx">
+                        <div style="font-size: 2rem; margin-bottom: 0.5rem;">⏱️</div>
+                        <div><strong>קובץ רנטיים</strong></div>
+                        <div style="font-size: 0.8rem; color: var(--text-secondary);">חובה - עם אחוזוני זמן</div>
+                    </div>
+                    <div id="runtimeInfo" style="font-size: 0.85rem; margin-top: 0.5rem; text-align: center;"></div>
+                </div>
+
+                <div>
+                    <div class="upload-zone" id="ridershipZone" onclick="document.getElementById('ridershipInput').click()">
+                        <input type="file" id="ridershipInput" accept=".csv,.xlsx">
+                        <div style="font-size: 2rem; margin-bottom: 0.5rem;">👥</div>
+                        <div><strong>קובץ נסועה (Ridership)</strong></div>
+                        <div style="font-size: 0.8rem; color: var(--text-secondary);">נוסעים שבועיים לפי קו</div>
+                    </div>
+                    <div id="ridershipInfo" style="font-size: 0.85rem; margin-top: 0.5rem; text-align: center;"></div>
+                </div>
+
+                <div>
+                    <div class="upload-zone" id="gtfsZone" onclick="document.getElementById('gtfsInput').click()">
+                        <input type="file" id="gtfsInput" accept=".csv,.xlsx">
+                        <div style="font-size: 2rem; margin-bottom: 0.5rem;">🚏</div>
+                        <div><strong>קובץ GTFS תחנות</strong></div>
+                        <div style="font-size: 0.8rem; color: var(--text-secondary);">לפירוט תחנות בעייתיות</div>
+                    </div>
+                    <div id="gtfsInfo" style="font-size: 0.85rem; margin-top: 0.5rem; text-align: center;"></div>
+                </div>
+            </div>
+
+            <!-- Date Exclusions Section -->
+            <div class="exclusion-section">
+                <div class="card-title">🗓️ החרגת תאריכים מהניתוח</div>
+
+                <div class="grid-3">
+                    <!-- Jewish Holidays 2024-2026 -->
+                    <div class="exclusion-group">
+                        <h4>🕎 חגי ישראל</h4>
+                        <div class="exclusion-buttons" id="jewishHolidays">
+                            <!-- 2024 -->
+                            <button class="exclusion-btn" data-dates="2024-10-03,2024-10-04" onclick="toggleExclusion(this)">ראש השנה 2024</button>
+                            <button class="exclusion-btn" data-dates="2024-10-12" onclick="toggleExclusion(this)">יום כיפור 2024</button>
+                            <button class="exclusion-btn" data-dates="2024-10-17,2024-10-18,2024-10-19,2024-10-20,2024-10-21,2024-10-22,2024-10-23,2024-10-24" onclick="toggleExclusion(this)">סוכות 2024</button>
+                            <button class="exclusion-btn" data-dates="2024-12-26,2024-12-27,2024-12-28,2024-12-29,2024-12-30,2024-12-31,2025-01-01,2025-01-02" onclick="toggleExclusion(this)">חנוכה 2024</button>
+                            <!-- 2025 -->
+                            <button class="exclusion-btn" data-dates="2025-03-14" onclick="toggleExclusion(this)">פורים 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-04-13,2025-04-14,2025-04-15,2025-04-16,2025-04-17,2025-04-18,2025-04-19,2025-04-20" onclick="toggleExclusion(this)">פסח 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-05-02" onclick="toggleExclusion(this)">יום העצמאות 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-06-02" onclick="toggleExclusion(this)">שבועות 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-09-23,2025-09-24" onclick="toggleExclusion(this)">ראש השנה 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-10-02" onclick="toggleExclusion(this)">יום כיפור 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-10-07,2025-10-08,2025-10-09,2025-10-10,2025-10-11,2025-10-12,2025-10-13,2025-10-14" onclick="toggleExclusion(this)">סוכות 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-12-15,2025-12-16,2025-12-17,2025-12-18,2025-12-19,2025-12-20,2025-12-21,2025-12-22" onclick="toggleExclusion(this)">חנוכה 2025</button>
+                            <!-- 2026 -->
+                            <button class="exclusion-btn" data-dates="2026-03-03" onclick="toggleExclusion(this)">פורים 2026</button>
+                            <button class="exclusion-btn" data-dates="2026-04-02,2026-04-03,2026-04-04,2026-04-05,2026-04-06,2026-04-07,2026-04-08,2026-04-09" onclick="toggleExclusion(this)">פסח 2026</button>
+                            <button class="exclusion-btn" data-dates="2026-04-22" onclick="toggleExclusion(this)">יום העצמאות 2026</button>
+                            <button class="exclusion-btn" data-dates="2026-05-22" onclick="toggleExclusion(this)">שבועות 2026</button>
+                            <button class="exclusion-btn" data-dates="2026-09-12,2026-09-13" onclick="toggleExclusion(this)">ראש השנה 2026</button>
+                            <button class="exclusion-btn" data-dates="2026-09-21" onclick="toggleExclusion(this)">יום כיפור 2026</button>
+                            <button class="exclusion-btn" data-dates="2026-09-26,2026-09-27,2026-09-28,2026-09-29,2026-09-30,2026-10-01,2026-10-02,2026-10-03" onclick="toggleExclusion(this)">סוכות 2026</button>
+                        </div>
+                    </div>
+
+                    <!-- School Breaks -->
+                    <div class="exclusion-group">
+                        <h4>📚 בין הזמנים / חופשות</h4>
+                        <div class="exclusion-buttons" id="schoolBreaks">
+                            <button class="exclusion-btn" data-range="2024-07-01,2024-08-31" onclick="toggleExclusion(this)">חופש גדול 2024</button>
+                            <button class="exclusion-btn" data-range="2024-12-22,2025-01-05" onclick="toggleExclusion(this)">חופשת חנוכה 2024</button>
+                            <button class="exclusion-btn" data-range="2025-04-06,2025-04-26" onclick="toggleExclusion(this)">חופשת פסח 2025</button>
+                            <button class="exclusion-btn" data-range="2025-07-01,2025-08-31" onclick="toggleExclusion(this)">חופש גדול 2025</button>
+                            <button class="exclusion-btn" data-range="2025-12-14,2025-12-28" onclick="toggleExclusion(this)">חופשת חנוכה 2025</button>
+                            <button class="exclusion-btn" data-range="2026-03-29,2026-04-18" onclick="toggleExclusion(this)">חופשת פסח 2026</button>
+                            <button class="exclusion-btn" data-range="2026-07-01,2026-08-31" onclick="toggleExclusion(this)">חופש גדול 2026</button>
+                        </div>
+                    </div>
+
+                    <!-- Muslim Holidays 2024-2026 -->
+                    <div class="exclusion-group">
+                        <h4>☪️ חגים מוסלמיים</h4>
+                        <div class="exclusion-buttons" id="muslimHolidays">
+                            <!-- 2024 -->
+                            <button class="exclusion-btn" data-range="2024-03-10,2024-04-09" onclick="toggleExclusion(this)">רמדאן 2024</button>
+                            <button class="exclusion-btn" data-dates="2024-04-10,2024-04-11,2024-04-12" onclick="toggleExclusion(this)">עיד אל-פיטר 2024</button>
+                            <button class="exclusion-btn" data-dates="2024-06-16,2024-06-17,2024-06-18,2024-06-19" onclick="toggleExclusion(this)">עיד אל-אדחא 2024</button>
+                            <!-- 2025 -->
+                            <button class="exclusion-btn" data-range="2025-02-28,2025-03-29" onclick="toggleExclusion(this)">רמדאן 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-03-30,2025-03-31,2025-04-01" onclick="toggleExclusion(this)">עיד אל-פיטר 2025</button>
+                            <button class="exclusion-btn" data-dates="2025-06-06,2025-06-07,2025-06-08,2025-06-09" onclick="toggleExclusion(this)">עיד אל-אדחא 2025</button>
+                            <!-- 2026 -->
+                            <button class="exclusion-btn" data-range="2026-02-17,2026-03-19" onclick="toggleExclusion(this)">רמדאן 2026</button>
+                            <button class="exclusion-btn" data-dates="2026-03-20,2026-03-21,2026-03-22" onclick="toggleExclusion(this)">עיד אל-פיטר 2026</button>
+                            <button class="exclusion-btn" data-dates="2026-05-27,2026-05-28,2026-05-29,2026-05-30" onclick="toggleExclusion(this)">עיד אל-אדחא 2026</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 1rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                    <span style="color: var(--text-secondary); font-size: 0.85rem;">תאריכים מוחרגים: <strong id="excludedCount">0</strong></span>
+                    <button class="btn btn-sm btn-outline" onclick="clearAllExclusions()">🗑️ נקה הכל</button>
+                    <button class="btn btn-sm btn-outline" onclick="selectAllJewish()">בחר כל חגי ישראל</button>
+                </div>
+            </div>
+
+            <div style="margin-top: 1.5rem; text-align: center;">
+                <button class="btn" id="analyzeBtn" disabled onclick="analyzeDelays()">
+                    🔍 נתח עיכובים ונסועה
+                </button>
+            </div>
+        </div>
+
+        <!-- Debug Info -->
+        <div class="debug-box hidden" id="debugBox"></div>
+
+        <!-- Results Section -->
+        <div id="resultsSection" class="hidden">
+            <!-- Day Type Tabs -->
+            <div class="card">
+                <div class="card-title">📅 סינון לפי סוג יום</div>
+                <div class="day-tabs">
+                    <button class="day-tab active" data-day="all" onclick="filterByDayType('all', this)">כל הימים</button>
+                    <button class="day-tab" data-day="weekday" onclick="filterByDayType('weekday', this)">א׳-ה׳</button>
+                    <button class="day-tab" data-day="friday" onclick="filterByDayType('friday', this)">שישי</button>
+                    <button class="day-tab" data-day="saturday" onclick="filterByDayType('saturday', this)">מוצ״ש</button>
+                </div>
+            </div>
+
+            <!-- Summary Stats -->
+            <div class="grid-4" style="margin-bottom: 1rem;">
+                <div class="stat-card stat-blue">
+                    <div class="stat-value" id="statRoutes">0</div>
+                    <div class="stat-label">קווים בניתוח</div>
+                </div>
+                <div class="stat-card stat-purple">
+                    <div class="stat-value" id="statMatched">0</div>
+                    <div class="stat-label">קווים עם נתוני נסועה</div>
+                </div>
+                <div class="stat-card stat-orange">
+                    <div class="stat-value" id="statRecommend">0</div>
+                    <div class="stat-label">⚠️ מומלצים לשינוי</div>
+                </div>
+                <div class="stat-card stat-green">
+                    <div class="stat-value" id="statTrips">0</div>
+                    <div class="stat-label">נסיעות בניתוח</div>
+                </div>
+            </div>
+
+            <!-- Recommendations Box -->
+            <div class="recommendation-box" id="recommendationsBox">
+                <h3>💡 המלצות לשינוי מסלול</h3>
+                <p style="margin-bottom: 1rem; color: var(--text-secondary);">
+                    קווים עם עיכוב גבוה (>10%) + נסועה נמוכה - ניתן לשקול דילוג על תחנות או שינוי מסלול
+                </p>
+                <div id="recommendationsList"></div>
+            </div>
+
+            <!-- Filters -->
+            <div class="filters-bar">
+                <div class="filter-group">
+                    <div class="filter-label">אשכול</div>
+                    <select id="filterCluster" onchange="applyFilters()">
+                        <option value="">כל האשכולות</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <div class="filter-label">חיפוש קו</div>
+                    <input type="text" id="searchRoute" placeholder="הקלד מספר קו..." oninput="applyFilters()" style="width: 120px;">
+                </div>
+                <div class="filter-group">
+                    <div class="filter-label">סדר לפי</div>
+                    <select id="sortBy" onchange="applyFilters()">
+                        <option value="delay">עיכוב (גבוה לנמוך)</option>
+                        <option value="passengers-low">נוסעים (נמוך לגבוה)</option>
+                        <option value="passengers-high">נוסעים (גבוה לנמוך)</option>
+                        <option value="recommend">מומלץ לשינוי</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <div class="filter-label">סף נסועה להמלצה</div>
+                    <input type="number" id="ridershipThreshold" value="500" style="width: 80px;" onchange="applyFilters()">
+                </div>
+                <div class="filter-group">
+                    <div class="filter-label">הצג רק</div>
+                    <select id="filterType" onchange="applyFilters()">
+                        <option value="">כל הקווים</option>
+                        <option value="with-ridership">עם נתוני נסועה</option>
+                        <option value="recommend">מומלצים לשינוי</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Routes Table -->
+            <div class="card">
+                <div class="card-title">📊 רשימת קווים</div>
+                <div class="scrollable" id="routesTable"></div>
+            </div>
+
+            <!-- Route Detail -->
+            <div class="card hidden" id="routeDetailCard">
+                <div class="card-title">🔎 פירוט קו נבחר</div>
+                <div id="routeDetail"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    // ============================================
+    // GLOBAL STATE
+    // ============================================
+    const STATE = {
+        runtimeData: null,
+        ridershipData: null,
+        gtfsData: null,
+        analysis: null,
+        filteredRoutes: [],
+        ridershipMap: {},
+        excludedDates: new Set(),
+        currentDayFilter: 'all'
+    };
+
+    // ============================================
+    // DATE EXCLUSION FUNCTIONS
+    // ============================================
+    function toggleExclusion(btn) {
+        btn.classList.toggle('selected');
+        updateExcludedDates();
+    }
+
+    function updateExcludedDates() {
+        STATE.excludedDates = new Set();
+
+        document.querySelectorAll('.exclusion-btn.selected').forEach(btn => {
+            // Handle individual dates
+            if (btn.dataset.dates) {
+                btn.dataset.dates.split(',').forEach(d => STATE.excludedDates.add(d));
+            }
+            // Handle date ranges
+            if (btn.dataset.range) {
+                const [start, end] = btn.dataset.range.split(',');
+                const startDate = new Date(start);
+                const endDate = new Date(end);
+                for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+                    STATE.excludedDates.add(d.toISOString().split('T')[0]);
+                }
+            }
+        });
+
+        document.getElementById('excludedCount').textContent = STATE.excludedDates.size;
+    }
+
+    function clearAllExclusions() {
+        document.querySelectorAll('.exclusion-btn.selected').forEach(btn => {
+            btn.classList.remove('selected');
+        });
+        updateExcludedDates();
+    }
+
+    function selectAllJewish() {
+        document.querySelectorAll('#jewishHolidays .exclusion-btn').forEach(btn => {
+            btn.classList.add('selected');
+        });
+        updateExcludedDates();
+    }
+
+    // ============================================
+    // DAY TYPE FUNCTIONS
+    // ============================================
+    function getDayType(dateStr) {
+        // Try to parse date from various formats
+        let date;
+        if (dateStr.includes('/')) {
+            // DD/MM/YYYY format
+            const parts = dateStr.split('/');
+            date = new Date(parts[2], parts[1] - 1, parts[0]);
+        } else if (dateStr.includes('-')) {
+            // YYYY-MM-DD format
+            date = new Date(dateStr);
+        } else {
+            return 'weekday'; // Default
+        }
+
+        const day = date.getDay();
+        if (day === 5) return 'friday';
+        if (day === 6) return 'saturday';
+        return 'weekday';
+    }
+
+    function filterByDayType(dayType, btn) {
+        STATE.currentDayFilter = dayType;
+
+        // Update tabs UI
+        document.querySelectorAll('.day-tab').forEach(t => t.classList.remove('active'));
+        btn.classList.add('active');
+
+        // Re-analyze with day filter
+        if (STATE.runtimeData) {
+            analyzeDelays();
+        }
+    }
+
+    // ============================================
+    // UTILITY FUNCTIONS
+    // ============================================
+    function showLoading(text = 'טוען...') {
+        document.getElementById('loadingText').textContent = text;
+        document.getElementById('loadingOverlay').classList.remove('hidden');
+    }
+
+    function hideLoading() {
+        document.getElementById('loadingOverlay').classList.add('hidden');
+    }
+
+    function formatNumber(num) {
+        if (num === null || num === undefined || isNaN(num)) return '-';
+        return Math.round(num).toLocaleString();
+    }
+
+    function getDelayBadge(delayPct) {
+        if (delayPct >= 15) return { class: 'badge-red', text: 'קריטי' };
+        if (delayPct >= 10) return { class: 'badge-orange', text: 'בעייתי' };
+        if (delayPct >= 5) return { class: 'badge-yellow', text: 'מתון' };
+        return { class: 'badge-green', text: 'תקין' };
+    }
+
+    function getDelayColor(delayPct) {
+        if (delayPct >= 15) return 'var(--accent-red)';
+        if (delayPct >= 10) return 'var(--accent-orange)';
+        if (delayPct >= 5) return 'var(--accent-yellow)';
+        return 'var(--accent-green)';
+    }
+
+    // ============================================
+    // FILE LOADING
+    // ============================================
+    document.getElementById('runtimeInput').addEventListener('change', (e) => loadFile(e, 'runtime'));
+    document.getElementById('ridershipInput').addEventListener('change', (e) => loadFile(e, 'ridership'));
+    document.getElementById('gtfsInput').addEventListener('change', (e) => loadFile(e, 'gtfs'));
+
+    async function loadFile(event, type) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        showLoading('טוען קובץ...');
+
+        try {
+            let data;
+
+            if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+                const buffer = await file.arrayBuffer();
+                const workbook = XLSX.read(buffer, { type: 'array', codepage: 65001 });
+                const firstSheetName = workbook.SheetNames[0];
+                const sheet = workbook.Sheets[firstSheetName];
+                data = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+            } else {
+                const text = await file.text();
+                data = parseCSV(text);
+            }
+
+            console.log(`Loaded ${type}:`, data.length, 'rows');
+            console.log('Sample row:', data[0]);
+
+            if (type === 'runtime') {
+                STATE.runtimeData = data;
+                document.getElementById('runtimeZone').classList.add('loaded');
+                document.getElementById('runtimeInfo').innerHTML = `✅ ${data.length.toLocaleString()} רשומות`;
+            } else if (type === 'ridership') {
+                STATE.ridershipData = data;
+                document.getElementById('ridershipZone').classList.add('loaded');
+                document.getElementById('ridershipInfo').innerHTML = `✅ ${data.length.toLocaleString()} קווים`;
+                buildRidershipMap(data);
+            } else if (type === 'gtfs') {
+                STATE.gtfsData = data;
+                document.getElementById('gtfsZone').classList.add('loaded');
+                document.getElementById('gtfsInfo').innerHTML = `✅ ${data.length.toLocaleString()} תחנות`;
+            }
+
+            document.getElementById('analyzeBtn').disabled = !STATE.runtimeData;
+
+        } catch (err) {
+            console.error('Error loading file:', err);
+            alert('שגיאה בטעינת הקובץ: ' + err.message);
+        }
+
+        hideLoading();
+    }
+
+    function parseCSV(text) {
+        text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        const lines = text.trim().split('\n');
+        if (lines.length < 2) return [];
+
+        const headers = lines[0].replace(/^\uFEFF/, '').split(',').map(h => h.trim());
+        const data = [];
+
+        for (let i = 1; i < lines.length; i++) {
+            const values = lines[i].split(',');
+            if (values.length >= headers.length / 2) {
+                const row = {};
+                headers.forEach((h, idx) => {
+                    let val = values[idx]?.trim() || '';
+                    if (val && !isNaN(val)) val = parseFloat(val);
+                    row[h] = val;
+                });
+                data.push(row);
+            }
+        }
+
+        return data;
+    }
+
+    function buildRidershipMap(data) {
+        STATE.ridershipMap = {};
+        const tempMap = {};
+
+        data.forEach(row => {
+            let routeName = row['RouteName'] ?? row['קו'] ?? row['route_short_name'] ?? '';
+            routeName = String(routeName).replace(/\.0$/, '').trim();
+
+            let direction = row['RouteDirection'] ?? row['כיוון'] ?? row['direction'] ?? '1';
+            direction = String(direction).replace(/\.0$/, '').trim();
+
+            if (!routeName) return;
+
+            const weeklyPassengers = parseFloat(row['WeeklyPassengers'] || row['נוסעים_שבועי'] || 0) || 0;
+            const dailyPassengers = parseFloat(row['DailyPassengers'] || row['נוסעים_יומי'] || 0) || 0;
+            const avgPerRide = parseFloat(row['AVGCommutersPerRide(Weekly)'] || row['ממוצע_נוסעים_לנסיעה'] || 0) || 0;
+            const cluster = row['ClusterName'] || row['אשכול'] || '';
+            const q = parseInt(row['Q'] || row['רבעון'] || 0) || 0;
+
+            const key = `${routeName}_${direction}`;
+
+            if (!tempMap[key] || tempMap[key].q < q || (tempMap[key].q === q && tempMap[key].weeklyPassengers < weeklyPassengers)) {
+                tempMap[key] = { routeName, direction, weeklyPassengers, dailyPassengers, avgPerRide, cluster, q };
+            }
+        });
+
+        Object.values(tempMap).forEach(item => {
+            const { routeName, direction, weeklyPassengers, dailyPassengers, avgPerRide, cluster, q } = item;
+
+            const keys = [
+                `${routeName}_${direction}`,
+                `${routeName}`,
+            ];
+
+            keys.forEach(key => {
+                if (!STATE.ridershipMap[key] || STATE.ridershipMap[key].weeklyPassengers < weeklyPassengers) {
+                    STATE.ridershipMap[key] = { weeklyPassengers, dailyPassengers, avgPerRide, cluster, q, direction };
+                }
+            });
+        });
+    }
+
+    // ============================================
+    // ANALYSIS
+    // ============================================
+    function analyzeDelays() {
+        if (!STATE.runtimeData) {
+            alert('יש לטעון קובץ רנטיים');
+            return;
+        }
+
+        showLoading('מנתח עיכובים ונסועה...');
+
+        setTimeout(() => {
+            try {
+                const analysis = performAnalysis();
+                STATE.analysis = analysis;
+                displayResults(analysis);
+                document.getElementById('resultsSection').classList.remove('hidden');
+            } catch (err) {
+                console.error('Analysis error:', err);
+                alert('שגיאה בניתוח: ' + err.message);
+            }
+            hideLoading();
+        }, 100);
+    }
+
+    function performAnalysis() {
+        let data = STATE.runtimeData;
+        const gtfs = STATE.gtfsData;
+
+        // Filter out excluded dates
+        if (STATE.excludedDates.size > 0) {
+            const originalCount = data.length;
+            data = data.filter(row => {
+                const dateStr = row['DataSourceDate'] || row['TripDate'] || row['date'] || '';
+                // Convert various date formats to YYYY-MM-DD
+                let normalizedDate = dateStr;
+                if (dateStr.includes('/')) {
+                    const parts = dateStr.split('/');
+                    if (parts[2].length === 4) {
+                        normalizedDate = `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+                    }
+                }
+                return !STATE.excludedDates.has(normalizedDate);
+            });
+            console.log(`Excluded dates filter: ${originalCount} -> ${data.length} rows`);
+        }
+
+        // Filter by day type
+        if (STATE.currentDayFilter !== 'all') {
+            const originalCount = data.length;
+            data = data.filter(row => {
+                const dateStr = row['DataSourceDate'] || row['TripDate'] || row['date'] || '';
+                const dayType = getDayType(dateStr);
+                return dayType === STATE.currentDayFilter;
+            });
+            console.log(`Day type filter (${STATE.currentDayFilter}): ${originalCount} -> ${data.length} rows`);
+        }
+
+        // Group runtime data by route
+        const routeMap = {};
+        let matchedCount = 0;
+        let unmatchedRoutes = new Set();
+
+        data.forEach(row => {
+            const routeId = String(row['RouteId'] || row['RouteID'] || row['מקט'] || '');
+            let routeName = row['RouteShortName'] ?? row['קו'] ?? routeId;
+            routeName = String(routeName).replace(/\.0$/, '').trim();
+
+            let direction = row['Direction'] ?? row['כיוון'] ?? '1';
+            direction = String(direction).replace(/\.0$/, '').trim();
+
+            const key = `${routeName}_${direction}`;
+
+            if (!routeMap[key]) {
+                const riderKey1 = `${routeName}_${direction}`;
+                const riderKey2 = `${routeName}`;
+
+                const riderData = STATE.ridershipMap[riderKey1] || STATE.ridershipMap[riderKey2] || null;
+
+                if (riderData) {
+                    matchedCount++;
+                } else {
+                    unmatchedRoutes.add(routeName);
+                }
+
+                routeMap[key] = {
+                    routeId,
+                    routeName,
+                    direction,
+                    cluster: row['ClusterName'] || row['אשכול'] || (riderData ? riderData.cluster : '') || '',
+                    trips: [],
+                    byHour: {},
+                    weeklyPassengers: riderData ? riderData.weeklyPassengers : null,
+                    dailyPassengers: riderData ? riderData.dailyPassengers : null,
+                    avgPerRide: riderData ? riderData.avgPerRide : null,
+                    hasRidership: !!riderData
+                };
+            }
+
+            const delayPct = parseFloat(row['q85 diff from planned duration'] || row['delay_pct'] || 0) || 0;
+            const hour = String(row['DataSourceHour'] || row['TripSourceTime'] || '00:00').split(':')[0];
+
+            const tripData = { delayPct, hour };
+            routeMap[key].trips.push(tripData);
+
+            if (!routeMap[key].byHour[hour]) {
+                routeMap[key].byHour[hour] = [];
+            }
+            routeMap[key].byHour[hour].push(tripData);
+        });
+
+        // Calculate aggregates
+        const routes = Object.values(routeMap).map(route => {
+            if (route.trips.length === 0) return null;
+
+            const avgDelayPct = route.trips.reduce((s, t) => s + t.delayPct, 0) / route.trips.length;
+
+            const hourStats = Object.entries(route.byHour).map(([hour, trips]) => {
+                const avgDelay = trips.reduce((s, t) => s + t.delayPct, 0) / trips.length;
+                return { hour: parseInt(hour), avgDelay, count: trips.length };
+            }).sort((a, b) => b.avgDelay - a.avgDelay);
+
+            return {
+                ...route,
+                avgDelayPct,
+                hourStats,
+                worstHours: hourStats.slice(0, 3)
+            };
+        }).filter(r => r && r.trips.length >= 10);
+
+        // Add GTFS segment data if available
+        if (gtfs && gtfs.length > 0) {
+            const gtfsMap = {};
+            gtfs.forEach(row => {
+                const routeName = String(row['route_short_name'] || '');
+                const hour = String(row['trip_start_time'] || '').split(':')[0];
+                const key = `${routeName}_${hour}`;
+
+                if (!gtfsMap[key]) gtfsMap[key] = [];
+
+                let travelMin = 0;
+                if (row['travel_min'] !== undefined && row['travel_min'] !== '') {
+                    travelMin = parseFloat(row['travel_min']) || 0;
+                } else {
+                    travelMin = (parseFloat(row['travel_time_from_prev']) || 0) / 60;
+                }
+
+                if (travelMin >= 2) {
+                    gtfsMap[key].push({
+                        stopName: row['stop_name'] || '',
+                        stopSeq: parseInt(row['stop_sequence']) || 0,
+                        stopId: String(row['stop_id'] || ''),
+                        travelMin,
+                        makat: String(row['cluster_name'] || row['route_id'] || '')
+                    });
+                }
+            });
+
+            const makatMap = {};
+            gtfs.forEach(row => {
+                const routeName = String(row['route_short_name'] || '');
+                const makat = String(row['cluster_name'] || row['route_id'] || '');
+                if (routeName && makat && !makatMap[routeName]) {
+                    makatMap[routeName] = makat;
+                }
+            });
+
+            routes.forEach(route => {
+                route.segmentsByHour = {};
+                route.makat = makatMap[route.routeName] || '';
+                route.hourStats.forEach(hs => {
+                    const key = `${route.routeName}_${String(hs.hour).padStart(2, '0')}`;
+                    route.segmentsByHour[hs.hour] = gtfsMap[key] || [];
+                });
+            });
+        }
+
+        const threshold = parseInt(document.getElementById('ridershipThreshold')?.value || 500);
+        const recommendations = routes
+            .filter(r => r.avgDelayPct >= 10 && r.hasRidership && r.weeklyPassengers < threshold)
+            .sort((a, b) => a.weeklyPassengers - b.weeklyPassengers);
+
+        const routesWithRidership = routes.filter(r => r.hasRidership).length;
+
+        // Show debug info
+        const debugBox = document.getElementById('debugBox');
+        debugBox.classList.remove('hidden');
+
+        const dayFilterText = {
+            'all': 'כל הימים',
+            'weekday': 'א׳-ה׳',
+            'friday': 'שישי',
+            'saturday': 'מוצ״ש'
+        }[STATE.currentDayFilter];
+
+        debugBox.innerHTML = `
+            <strong>🔍 מידע על הניתוח:</strong><br>
+            סינון יום: <strong>${dayFilterText}</strong> |
+            נסיעות בניתוח: <strong>${data.length.toLocaleString()}</strong> |
+            תאריכים מוחרגים: <strong>${STATE.excludedDates.size}</strong><br>
+            קווים: ${Object.keys(routeMap).length} |
+            קווים עם נסועה: <strong style="color: ${routesWithRidership > 0 ? 'lime' : 'red'}">${routesWithRidership}</strong>
+        `;
+
+        return {
+            routes: routes.sort((a, b) => b.avgDelayPct - a.avgDelayPct),
+            clusters: [...new Set(routes.map(r => r.cluster).filter(c => c))].sort(),
+            recommendations,
+            totalTrips: data.length,
+            routesWithRidership
+        };
+    }
+
+    // ============================================
+    // DISPLAY
+    // ============================================
+    function displayResults(analysis) {
+        document.getElementById('statRoutes').textContent = analysis.routes.length;
+        document.getElementById('statMatched').textContent = analysis.routesWithRidership;
+        document.getElementById('statRecommend').textContent = analysis.recommendations.length;
+        document.getElementById('statTrips').textContent = analysis.totalTrips.toLocaleString();
+
+        const clusterSelect = document.getElementById('filterCluster');
+        clusterSelect.innerHTML = '<option value="">כל האשכולות</option>' +
+            analysis.clusters.map(c => `<option value="${c}">${c}</option>`).join('');
+
+        displayRecommendations(analysis.recommendations);
+
+        STATE.filteredRoutes = analysis.routes;
+        renderRoutesTable();
+    }
+
+    function displayRecommendations(recommendations) {
+        const container = document.getElementById('recommendationsList');
+
+        if (recommendations.length === 0) {
+            container.innerHTML = '<p style="color: var(--text-secondary);">לא נמצאו קווים מתאימים להמלצה (עיכוב >10% + נסועה נמוכה)</p>';
+            return;
+        }
+
+        container.innerHTML = recommendations.slice(0, 10).map(route => `
+            <div class="recommendation-item" onclick="showRouteDetail('${route.routeName}', '${route.direction}')">
+                <div>
+                    <strong>קו ${route.routeName}</strong> כיוון ${route.direction}
+                    <span class="badge badge-orange" style="margin-right: 0.5rem;">${route.avgDelayPct.toFixed(1)}% עיכוב</span>
+                    <div style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.25rem;">
+                        ${route.cluster || 'ללא אשכול'}
+                    </div>
+                </div>
+                <div style="text-align: left;">
+                    <div style="font-size: 1.2rem; font-weight: 700; color: var(--accent-yellow);">
+                        ${formatNumber(route.weeklyPassengers)}
+                    </div>
+                    <div style="font-size: 0.75rem; color: var(--text-secondary);">נוסעים/שבוע</div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function applyFilters() {
+        if (!STATE.analysis) return;
+
+        const cluster = document.getElementById('filterCluster').value;
+        const search = document.getElementById('searchRoute').value.trim().toLowerCase();
+        const sortBy = document.getElementById('sortBy').value;
+        const filterType = document.getElementById('filterType').value;
+        const threshold = parseInt(document.getElementById('ridershipThreshold').value || 500);
+
+        let routes = [...STATE.analysis.routes];
+
+        if (filterType === 'with-ridership') {
+            routes = routes.filter(r => r.hasRidership);
+        } else if (filterType === 'recommend') {
+            routes = routes.filter(r => r.avgDelayPct >= 10 && r.hasRidership && r.weeklyPassengers < threshold);
+        }
+
+        if (cluster) routes = routes.filter(r => r.cluster === cluster);
+        if (search) routes = routes.filter(r => String(r.routeName).includes(search));
+
+        if (sortBy === 'passengers-low') {
+            routes.sort((a, b) => (a.weeklyPassengers || 99999) - (b.weeklyPassengers || 99999));
+        } else if (sortBy === 'passengers-high') {
+            routes.sort((a, b) => (b.weeklyPassengers || 0) - (a.weeklyPassengers || 0));
+        } else if (sortBy === 'recommend') {
+            routes.sort((a, b) => {
+                const aScore = a.avgDelayPct >= 10 && a.hasRidership && a.weeklyPassengers < threshold ?
+                    a.avgDelayPct / (a.weeklyPassengers + 1) * 1000 : 0;
+                const bScore = b.avgDelayPct >= 10 && b.hasRidership && b.weeklyPassengers < threshold ?
+                    b.avgDelayPct / (b.weeklyPassengers + 1) * 1000 : 0;
+                return bScore - aScore;
+            });
+        } else {
+            routes.sort((a, b) => b.avgDelayPct - a.avgDelayPct);
+        }
+
+        STATE.filteredRoutes = routes;
+
+        const newRecs = STATE.analysis.routes.filter(r =>
+            r.avgDelayPct >= 10 && r.hasRidership && r.weeklyPassengers < threshold
+        );
+        document.getElementById('statRecommend').textContent = newRecs.length;
+        displayRecommendations(newRecs);
+
+        renderRoutesTable();
+    }
+
+    function renderRoutesTable() {
+        const routes = STATE.filteredRoutes;
+        const threshold = parseInt(document.getElementById('ridershipThreshold').value || 500);
+
+        if (routes.length === 0) {
+            document.getElementById('routesTable').innerHTML = `
+                <div style="text-align: center; padding: 2rem; color: var(--text-secondary);">לא נמצאו קווים</div>
+            `;
+            return;
+        }
+
+        const html = `
+            <table>
+                <thead>
+                    <tr>
+                        <th>קו</th>
+                        <th>כיוון</th>
+                        <th>אשכול</th>
+                        <th>עיכוב ממוצע</th>
+                        <th>👥 נוסעים/שבוע</th>
+                        <th>👤 ממוצע/נסיעה</th>
+                        <th>המלצה</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${routes.slice(0, 100).map(route => {
+                        const badge = getDelayBadge(route.avgDelayPct);
+                        const isRecommended = route.avgDelayPct >= 10 && route.hasRidership && route.weeklyPassengers < threshold;
+                        const rowClass = isRecommended ? 'recommend' : (route.avgDelayPct >= 15 ? 'highlight' : '');
+
+                        const passengersDisplay = route.hasRidership ?
+                            `<span style="color: ${route.weeklyPassengers < threshold ? 'var(--accent-yellow)' : 'inherit'};">${formatNumber(route.weeklyPassengers)}</span>` :
+                            '<span style="color: var(--text-secondary);">-</span>';
+
+                        const avgDisplay = route.hasRidership && route.avgPerRide ?
+                            route.avgPerRide.toFixed(1) : '-';
+
+                        return `
+                            <tr class="${rowClass}" onclick="showRouteDetail('${route.routeName}', '${route.direction}')" style="cursor: pointer;">
+                                <td><strong>${route.routeName}</strong></td>
+                                <td>${route.direction}</td>
+                                <td>${route.cluster || '-'}</td>
+                                <td>
+                                    <span class="badge ${badge.class}">${route.avgDelayPct.toFixed(1)}%</span>
+                                </td>
+                                <td>${passengersDisplay}</td>
+                                <td>${avgDisplay}</td>
+                                <td>
+                                    ${isRecommended ? '<span class="badge badge-yellow">⚠️ מומלץ לשינוי</span>' : ''}
+                                </td>
+                            </tr>
+                        `;
+                    }).join('')}
+                </tbody>
+            </table>
+        `;
+
+        document.getElementById('routesTable').innerHTML = html;
+    }
+
+    function showRouteDetail(routeName, direction) {
+        const route = STATE.analysis.routes.find(r =>
+            String(r.routeName) === String(routeName) && String(r.direction) === String(direction)
+        );
+
+        if (!route) return;
+
+        const threshold = parseInt(document.getElementById('ridershipThreshold').value || 500);
+        const isRecommended = route.avgDelayPct >= 10 && route.hasRidership && route.weeklyPassengers < threshold;
+
+        const markavRouteLink = route.makat ? ('https://markav.net/line/' + route.makat + '/') : '';
+
+        let html = `
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <div style="font-size: 1.5rem; font-weight: 700;">
+                        קו ${route.routeName}
+                        ${markavRouteLink ? '<a href="' + markavRouteLink + '" target="_blank" rel="noopener noreferrer" style="color: var(--accent-cyan); font-size: 0.9rem; text-decoration: none; margin-right: 0.5rem;">🚌 צפה במר קו</a>' : ''}
+                    </div>
+                    <div style="color: var(--text-secondary);">כיוון ${route.direction} • ${route.cluster || 'ללא אשכול'}</div>
+                    ${isRecommended ? '<div class="badge badge-yellow" style="margin-top: 0.5rem;">⚠️ מומלץ לבחון שינוי מסלול</div>' : ''}
+                </div>
+                <div style="display: flex; gap: 1.5rem;">
+                    <div style="text-align: center;">
+                        <div style="font-size: 1.8rem; font-weight: 700; color: ${getDelayColor(route.avgDelayPct)};">
+                            +${route.avgDelayPct.toFixed(1)}%
+                        </div>
+                        <div style="font-size: 0.8rem; color: var(--text-secondary);">עיכוב</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div style="font-size: 1.8rem; font-weight: 700; color: var(--accent-purple);">
+                            ${route.hasRidership ? formatNumber(route.weeklyPassengers) : '-'}
+                        </div>
+                        <div style="font-size: 0.8rem; color: var(--text-secondary);">נוסעים/שבוע</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card" style="margin: 0 0 1rem 0; padding: 1rem;">
+                <div class="card-title">📊 עיכוב לפי שעה (לחץ לפירוט תחנות)</div>
+                ${renderHourChart(route)}
+            </div>
+
+            <div id="hourSegments"></div>
+        `;
+
+        document.getElementById('routeDetail').innerHTML = html;
+        document.getElementById('routeDetailCard').classList.remove('hidden');
+        document.getElementById('routeDetailCard').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function renderHourChart(route) {
+        const maxDelay = Math.max(...route.hourStats.map(h => h.avgDelay), 1);
+
+        const hours = [];
+        for (let h = 5; h <= 23; h++) {
+            const stat = route.hourStats.find(s => s.hour === h);
+            hours.push({
+                hour: h,
+                delay: stat ? stat.avgDelay : 0,
+                count: stat ? stat.count : 0
+            });
+        }
+
+        return `
+            <div class="hour-chart">
+                ${hours.map(h => `
+                    <div class="hour-bar" title="${h.hour}:00 - עיכוב: ${h.delay.toFixed(1)}% (${h.count} נסיעות)">
+                        <div class="hour-bar-fill"
+                             style="height: ${h.count > 0 ? Math.max(10, (h.delay / maxDelay) * 100) : 5}%; background: ${getDelayColor(h.delay)}; opacity: ${h.count > 0 ? 1 : 0.2};"
+                             onclick="showHourSegments('${route.routeName}', '${route.direction}', ${h.hour})">
+                        </div>
+                        <div class="hour-label">${h.hour}</div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+
+    function showHourSegments(routeName, direction, hour) {
+        const route = STATE.analysis.routes.find(r =>
+            String(r.routeName) === String(routeName) && String(r.direction) === String(direction)
+        );
+
+        if (!route || !route.segmentsByHour) {
+            document.getElementById('hourSegments').innerHTML = `
+                <div class="card" style="margin: 0; background: rgba(245, 158, 11, 0.1);">
+                    <div class="card-title">⚠️ לא נטען קובץ GTFS</div>
+                    <p>העלה קובץ GTFS (תחנות) כדי לראות את התחנות הבעייתיות לפי שעה.</p>
+                </div>
+            `;
+            return;
+        }
+
+        const segments = route.segmentsByHour[hour] || [];
+        const hourStat = route.hourStats.find(h => h.hour === hour);
+        const delayPct = hourStat ? hourStat.avgDelay : 0;
+
+        if (segments.length === 0) {
+            document.getElementById('hourSegments').innerHTML = `
+                <div class="card" style="margin: 0;">
+                    <div class="card-title">🕐 שעה ${hour}:00 (עיכוב: +${delayPct.toFixed(1)}%)</div>
+                    <p style="color: var(--text-secondary);">אין קטעים איטיים (מעל 2 דקות) בשעה זו.</p>
+                </div>
+            `;
+            return;
+        }
+
+        segments.sort((a, b) => b.travelMin - a.travelMin);
+        const threshold = parseInt(document.getElementById('ridershipThreshold').value || 500);
+
+        const html = `
+            <div class="card" style="margin: 0; border: 2px solid ${getDelayColor(delayPct)};">
+                <div class="card-title">
+                    🕐 שעה ${hour}:00
+                    <span class="badge ${getDelayBadge(delayPct).class}" style="margin-right: 1rem;">
+                        עיכוב: +${delayPct.toFixed(1)}%
+                    </span>
+                </div>
+
+                <p style="margin-bottom: 1rem; color: var(--text-secondary);">
+                    ${segments.length} תחנות עם זמן הגעה מעל 2 דקות
+                </p>
+
+                ${segments.slice(0, 15).map((seg, idx) => {
+                    const severity = seg.travelMin >= 8 ? 'slow' : seg.travelMin >= 4 ? 'moderate' : 'ok';
+                    const shouldRecommend = route.hasRidership && route.weeklyPassengers < threshold && seg.travelMin >= 5;
+
+                    const markavRouteLink = seg.makat ? ('https://markav.net/line/' + seg.makat + '/') : '';
+
+                    return '<div class="segment-card ' + (shouldRecommend ? 'recommend-skip' : severity) + '">' +
+                        '<div style="display: flex; justify-content: space-between; align-items: center;">' +
+                            '<div>' +
+                                '<strong>#' + seg.stopSeq + '</strong> ' + seg.stopName +
+                                (shouldRecommend ? ' <span class="badge badge-yellow" style="margin-right: 0.5rem;">🎯 מועמד לדילוג</span>' : '') +
+                                '<div style="margin-top: 0.25rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">' +
+                                    (markavRouteLink ?
+                                        '<a href="' + markavRouteLink + '" target="_blank" rel="noopener noreferrer" ' +
+                                           'style="color: var(--accent-purple); font-size: 0.75rem; text-decoration: none;">' +
+                                            '🚌 קו ' + route.routeName + ' במר קו' +
+                                        '</a>' : '') +
+                                    '<span style="color: var(--text-secondary); font-size: 0.7rem;">|</span>' +
+                                    '<span style="color: var(--text-secondary); font-size: 0.7rem;">לחיפוש תחנה במר קו:</span>' +
+                                    '<code style="background: var(--bg-primary); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; color: var(--accent-cyan); user-select: all; cursor: text;">תחנה ' + seg.stopName + '</code>' +
+                                '</div>' +
+                            '</div>' +
+                            '<div style="font-weight: 700; color: ' + (seg.travelMin >= 8 ? 'var(--accent-red)' : seg.travelMin >= 4 ? 'var(--accent-orange)' : 'var(--accent-green)') + ';">' +
+                                seg.travelMin.toFixed(1) + " דק'" +
+                            '</div>' +
+                        '</div>' +
+                    '</div>';
+                }).join('')}
+
+                ${segments.length > 15 ? `<p style="color: var(--text-secondary); margin-top: 1rem;">... ועוד ${segments.length - 15} תחנות</p>` : ''}
+            </div>
+        `;
+
+        document.getElementById('hourSegments').innerHTML = html;
+    }
+    </script>
 </body>
 </html>
