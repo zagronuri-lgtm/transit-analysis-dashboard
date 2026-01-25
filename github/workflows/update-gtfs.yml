@@ -1,0 +1,45 @@
+name: Update GTFS Data
+
+on:
+  schedule:
+    - cron: '0 3 1 * *'
+  workflow_dispatch:
+
+jobs:
+  update-gtfs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and process GTFS
+        run: |
+          curl -L -o gtfs.zip "https://gtfs.mot.gov.il/gtfsfiles/israel-public-transportation.zip"
+          unzip -o gtfs.zip stops.txt stop_times.txt trips.txt routes.txt -d gtfs_data/
+          mkdir -p data
+          python3 -c "
+          import csv
+          routes = set()
+          with open('gtfs_data/routes.txt', encoding='utf-8-sig') as f:
+              for row in csv.DictReader(f):
+                  if row.get('agency_id') == '18': routes.add(row['route_id'])
+          trips = set()
+          with open('gtfs_data/trips.txt', encoding='utf-8-sig') as f:
+              for row in csv.DictReader(f):
+                  if row['route_id'] in routes: trips.add(row['trip_id'])
+          stops = {}
+          with open('gtfs_data/stops.txt', encoding='utf-8-sig') as f:
+              for row in csv.DictReader(f): stops[row['stop_id']] = row['stop_name']
+          with open('data/gtfs_metropoline.csv', 'w', encoding='utf-8', newline='') as out:
+              w = csv.writer(out)
+              w.writerow(['trip_id','stop_sequence','stop_id','stop_name','arrival_time'])
+              with open('gtfs_data/stop_times.txt', encoding='utf-8-sig') as f:
+                  for i, row in enumerate(csv.DictReader(f)):
+                      if row['trip_id'] in trips and i < 100000:
+                          w.writerow([row['trip_id'],row['stop_sequence'],row['stop_id'],stops.get(row['stop_id'],''),row.get('arrival_time','')])
+          "
+      - name: Commit changes
+        run: |
+          git config user.email "action@github.com"
+          git config user.name "GitHub Action"
+          git add data/
+          git diff --staged --quiet || git commit -m "Update GTFS $(date +'%Y-%m-%d')"
+          git push
